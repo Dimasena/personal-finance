@@ -9,7 +9,7 @@
  *   3. otherwise "Other".
  * Change a category in the sheet and the script remembers it for that merchant.
  *
- * Tabs: month tabs (leftmost = current) · Portfolio · Trades · Debts · History · Rules
+ * Tabs: month tabs (leftmost = current) · Portfolio · Performance · Trades · Debts · History · Rules
  * Run setupAll() once after pasting the script.
  */
 
@@ -37,7 +37,7 @@ const CATEGORIES = [
 ];
 
 // Tabs that are not month tabs (kept to the right)
-const SPECIAL_TABS = ['Portfolio', 'Trades', 'Debts', 'History', 'Rules'];
+const SPECIAL_TABS = ['Portfolio', 'Performance', 'Trades', 'Debts', 'History', 'Rules'];
 
 /* ------------------------------------------------------------------ */
 /* Setup, menu, triggers                                              */
@@ -52,6 +52,7 @@ function onOpen(e) {
       .addItem('Categorize this month', 'categorizeCurrent')
       .addItem('Rebuild portfolio from Trades', 'buildPortfolio')
       .addItem('Rebuild history', 'rebuildHistory')
+      .addItem('Rebuild performance', 'buildPerformance')
       .addItem('Update earnings in Calendar', 'syncEarnings')
       .addToUi();
   } catch (err) {}
@@ -748,14 +749,7 @@ function rebuildHistory() {
   }
   sh = ss.getSheetByName('History');
 
-  // Trades, oldest first
-  const trades = tr.getRange(2, 1, tr.getLastRow() - 1, 7).getValues()
-    .filter(function (r) { return r[0] instanceof Date && String(r[2]).trim() && Number(r[5]) > 0; })
-    .map(function (r) {
-      return { d: day(r[0]), sell: /sell/i.test(r[1]), t: String(r[2]).trim().toUpperCase(),
-               kz: /^KZ$/i.test(r[4]), q: Number(r[5]), p: Number(r[6]) || 0 };
-    })
-    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  const trades = tradeList_(tr, day);
   if (!trades.length) return;
 
   const first = new Date(trades[0].d + 'T12:00:00');
@@ -818,6 +812,17 @@ function rebuildHistory() {
   sh.getRange(2, 1, rows.length, HISTORY_HEAD.length).setValues(rows);
 }
 
+/** Trades tab rows, oldest first: { d: 'yyyy-MM-dd', sell, t: ticker, kz, q: shares, p: price }. */
+function tradeList_(tr, day) {
+  return tr.getRange(2, 1, tr.getLastRow() - 1, 7).getValues()
+    .filter(function (r) { return r[0] instanceof Date && String(r[2]).trim() && Number(r[5]) > 0; })
+    .map(function (r) {
+      return { d: day(r[0]), sell: /sell/i.test(r[1]), t: String(r[2]).trim().toUpperCase(),
+               kz: /^KZ$/i.test(r[4]), q: Number(r[5]), p: Number(r[6]) || 0 };
+    })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+}
+
 /** Others owe me minus I owe, from the Portfolio tab. */
 function debts_(ss) {
   try {
@@ -828,6 +833,7 @@ function debts_(ss) {
 /** Daily trigger: refreshes KZ prices + Portfolio, then History (or just logs today if prices can't be fetched). */
 function logDaily() {
   try { buildPortfolio(); } catch (err) { console.warn(err); }
+  try { buildPerformance(); } catch (err) { console.warn(err); }
   try { rebuildHistory(); return; } catch (err) { console.warn(err); }
   const ss = book_();
   if (!ss.getSheetByName('History')) buildHistory_();
@@ -856,6 +862,183 @@ function historyLater() {
     if (t.getHandlerFunction() === 'historyLater') ScriptApp.deleteTrigger(t);
   });
   rebuildHistory();
+  try { buildPerformance(); } catch (err) { console.warn(err); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Performance: my picks vs S&P 500 and Nasdaq-100                    */
+/* ------------------------------------------------------------------ */
+
+const PERF_COLORS = { me: '#6e56cf', spy: '#b8902f', qqq: '#1f9fb4', up: '#2e9e5b', down: '#d9534f' };
+
+/**
+ * Time-weighted return of the stocks, day by day, in $ (KZ stocks at that day's ₸ rate).
+ * Each day: return = (gain of the day) / (value at the start of the day), or / (money put in) when you
+ * held nothing yet; buying and selling don't count as profit or loss. Days are chained: (1+r1)(1+r2)… − 1.
+ * Each stock's contribution is its share of every day's return, chained the same way, so all of
+ * them add up exactly to the total. Benchmarks are price returns of SPY and QQQ from the first trade.
+ *
+ * trades: from tradeList_; px[ticker][day] close (₸ for KZ, $ for US); fx[day] ₸ per $;
+ * spy/qqq[day] closes; days: every 'yyyy-MM-dd' from the first trade to today.
+ * Returns { rows: [[day, me, spy, qqq]] (fractions, only days the US market traded + the last day),
+ *           me, spy, qqq (totals), contrib: { ticker: fraction } }.
+ */
+function perfCalc_(trades, px, fx, spy, qqq, days) {
+  const q = {}, lastPx = {}, vPrev = {}, isKz = {}, contrib = {};
+  let lastFx = 0, lastSpy = 0, lastQqq = 0, baseSpy = 0, baseQqq = 0, g = 1, ti = 0;
+  const rows = [];
+  // Rate and benchmark closes from just before the first day, in case it is a weekend
+  Object.keys(fx).sort().forEach(function (k) { if (k <= days[0]) lastFx = fx[k]; });
+  Object.keys(spy).sort().forEach(function (k) { if (k <= days[0]) lastSpy = spy[k]; });
+  Object.keys(qqq).sort().forEach(function (k) { if (k <= days[0]) lastQqq = qqq[k]; });
+
+  days.forEach(function (k, n) {
+    if (fx[k]) lastFx = fx[k];
+    if (spy[k]) lastSpy = spy[k];
+    if (qqq[k]) lastQqq = qqq[k];
+    if (!baseSpy) baseSpy = lastSpy;
+    if (!baseQqq) baseQqq = lastQqq;
+    const usd = function (t, native) { return t.kz ? (lastFx ? native / lastFx : 0) : native; };
+
+    // Money put in (+) or taken out (−) per stock today, in $
+    const flow = {};
+    while (ti < trades.length && trades[ti].d <= k) {
+      const x = trades[ti++];
+      const have = q[x.t] || 0;
+      const n2 = x.sell ? Math.min(x.q, have) : x.q;
+      if (!n2) continue;
+      const price = x.p || lastPx[x.t] || (px[x.t] && px[x.t][k]) || 0;
+      flow[x.t] = (flow[x.t] || 0) + (x.sell ? -1 : 1) * usd(x, n2 * price);
+      q[x.t] = have + (x.sell ? -n2 : n2);
+      if (!lastPx[x.t]) lastPx[x.t] = price; // no market price yet: use what you paid
+      if (!(x.t in vPrev)) vPrev[x.t] = 0;
+      isKz[x.t] = x.kz;
+    }
+
+    let start = 0, put = 0, gain = 0;
+    const gains = {};
+    Object.keys(vPrev).forEach(function (t) {
+      if (px[t] && px[t][k]) lastPx[t] = px[t][k];
+      const v = usd({ kz: isKz[t] }, (q[t] || 0) * (lastPx[t] || 0));
+      gains[t] = v - vPrev[t] - (flow[t] || 0);
+      start += vPrev[t]; put += flow[t] || 0; gain += gains[t];
+      vPrev[t] = v;
+    });
+    const base = start > 0 ? start : Math.max(put, 0); // new money counts from the end of the day
+    const r = base > 0 ? gain / base : 0;
+    if (base > 0) Object.keys(gains).forEach(function (t) { contrib[t] = (contrib[t] || 0) + gains[t] / base * g; });
+    g *= 1 + r;
+
+    if (spy[k] || n === days.length - 1) {
+      rows.push([k, g - 1, baseSpy ? lastSpy / baseSpy - 1 : 0, baseQqq ? lastQqq / baseQqq - 1 : 0]);
+    }
+  });
+  const last = rows[rows.length - 1] || [0, 0, 0, 0];
+  return { rows: rows, me: last[1], spy: last[2], qqq: last[3], contrib: contrib };
+}
+
+/** Yearly rate that gives total return r over the given number of days. */
+function cagr_(r, days) {
+  return days >= 30 ? Math.pow(1 + r, 365.25 / days) - 1 : r;
+}
+
+/**
+ * "Performance" tab: how your stocks did vs the S&P 500 (SPY) and Nasdaq-100 (QQQ) since your
+ * first trade — three totals, a chart, and what each stock added or took away, in points.
+ * Rebuilt with History (after a Trades edit, nightly) or via Budget → Rebuild performance.
+ */
+function buildPerformance() {
+  const ss = book_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const day = function (d) { return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); };
+  const tr = ss.getSheetByName('Trades');
+  if (!tr || tr.getLastRow() < 2) return;
+  const trades = tradeList_(tr, day);
+  if (!trades.length) return;
+
+  const first = new Date(trades[0].d + 'T12:00:00');
+  const days = [];
+  for (let d = new Date(first), today = day(new Date()); day(d) <= today; d.setDate(d.getDate() + 1)) days.push(day(d));
+  const px = {};
+  trades.forEach(function (x) {
+    if (px[x.t]) return;
+    try { px[x.t] = pastPrices_(x.t, x.kz, first); } catch (err) { if (x.kz) px[x.t] = {}; else throw err; }
+  });
+  const fx = trades.some(function (x) { return x.kz; }) ? closes_('KZT=X', first) : {};
+  const res = perfCalc_(trades, px, fx, closes_('SPY', first), closes_('QQQ', first), days);
+  const span = Math.round((new Date(days[days.length - 1]) - new Date(days[0])) / 864e5);
+
+  const sh = ss.getSheetByName('Performance') || ss.insertSheet('Performance', ss.getSheets().length);
+  sh.clear();
+  sh.clearConditionalFormatRules();
+  sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+  sh.setHiddenGridlines(true);
+
+  const fmtDay = function (k) { return Utilities.formatDate(new Date(k + 'T12:00:00'), tz, 'MMM d, yyyy'); };
+  sh.getRange('A1').setValue('TIME-WEIGHTED RETURN').setFontSize(8).setFontWeight('bold').setFontColor(PERF_COLORS.me);
+  sh.getRange('A2').setValue('How my picks performed vs the S&P 500 and Nasdaq-100').setFontSize(15).setFontWeight('bold');
+  sh.getRange('A3').setValue('All time · ' + fmtDay(days[0]) + ' – ' + fmtDay(days[days.length - 1]) + ' · USD')
+    .setFontSize(9).setFontColor('#888888');
+  sh.getRange('J2').setValue('Updated ' + Utilities.formatDate(new Date(), tz, 'MMM d, yyyy HH:mm'))
+    .setFontSize(9).setFontColor('#888888').setHorizontalAlignment('right');
+
+  // Three cards
+  const pct = function (x) { return (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%'; };
+  [['My TWR', res.me, '#ece8fb'], ['S&P 500 (SPY)', res.spy, '#f3f3f1'], ['Nasdaq-100 (QQQ)', res.qqq, '#f3f3f1']]
+    .forEach(function (c, i) {
+      const col = 1 + i * 3;
+      const box = sh.getRange(5, col, 3, 3).setBackground(c[2]);
+      [5, 6, 7].forEach(function (r) { sh.getRange(r, col, 1, 3).merge(); });
+      sh.getRange(5, col).setValue(c[0]).setFontSize(9).setFontColor('#888888');
+      sh.getRange(6, col).setValue(pct(c[1])).setFontSize(18).setFontWeight('bold')
+        .setFontColor(c[1] >= 0 ? PERF_COLORS.up : PERF_COLORS.down);
+      sh.getRange(7, col).setValue('CAGR ' + pct(cagr_(c[1], span)) + ' a year').setFontSize(9).setFontColor('#666666');
+      box.setBorder(true, true, true, true, false, false, i ? '#e2e2e2' : '#b9aef0', SpreadsheetApp.BorderStyle.SOLID);
+    });
+
+  // Chart data (columns N–Q, out of the way) and the chart
+  const data = [['Date', 'Me', 'S&P 500', 'Nasdaq-100']].concat(res.rows.map(function (r) {
+    return [new Date(r[0] + 'T12:00:00'), r[1], r[2], r[3]];
+  }));
+  sh.getRange(1, 14, data.length, 4).setValues(data);
+  sh.getRange(2, 14, data.length - 1, 1).setNumberFormat('dd.mm.yyyy');
+  sh.getRange(2, 15, data.length - 1, 3).setNumberFormat('0.0%');
+  sh.getRange(1, 14, 1, 4).setFontWeight('bold');
+  sh.insertChart(sh.newChart().asLineChart()
+    .addRange(sh.getRange(1, 14, data.length, 4))
+    .setNumHeaders(1)
+    .setOption('colors', [PERF_COLORS.me, PERF_COLORS.spy, PERF_COLORS.qqq])
+    .setOption('legend', { position: 'top', alignment: 'end' })
+    .setOption('vAxis', { format: '#%', gridlines: { color: '#eeeeee' } })
+    .setOption('hAxis', { format: 'MMM d', gridlines: { color: 'none' } })
+    .setOption('lineWidth', 2)
+    .setOption('width', 900).setOption('height', 340)
+    .setPosition(9, 1, 0, 0)
+    .build());
+
+  // Contributions, best first, in two side-by-side lists
+  const list = Object.keys(res.contrib)
+    .map(function (t) { return [t.replace(/^[A-Z]+:/, ''), res.contrib[t] * 100]; })
+    .sort(function (a, b) { return b[1] - a[1]; });
+  const top = 27;
+  const maxAbs = list.reduce(function (m, c) { return Math.max(m, Math.abs(c[1])); }, 0) || 1;
+  const half = Math.ceil(list.length / 2);
+  list.forEach(function (c, i) {
+    const row = top + (i % half), col = i < half ? 1 : 6;
+    const color = c[1] >= 0 ? PERF_COLORS.up : PERF_COLORS.down;
+    sh.getRange(row, col).setValue(c[0]).setFontWeight('bold').setFontSize(9);
+    sh.getRange(row, col + 1, 1, 2).merge().setFormula('=SPARKLINE(' + Math.abs(c[1]).toFixed(3) +
+      ',{"charttype","bar";"max",' + maxAbs.toFixed(3) + ';"color1","' + color + '"})');
+    sh.getRange(row, col + 3).setValue((c[1] >= 0 ? '+' : '') + c[1].toFixed(1) + ' pts')
+      .setFontColor(color).setFontWeight('bold').setFontSize(9).setHorizontalAlignment('right');
+  });
+  sh.getRange(top + half + 1, 1).setValue('What each stock added to or took from the return, in percentage points, ' +
+    'weighted by position size · Stocks only, price returns, in $ (KZ stocks at that day\'s ₸ rate) · ' +
+    'S&P 500 via SPY, Nasdaq-100 via QQQ').setFontSize(8).setFontColor('#999999');
+
+  [80, 70, 70, 80, 30, 80, 70, 70, 80, 120].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  [5, 6, 7].forEach(function (r) { sh.setRowHeight(r, r === 6 ? 32 : 20); });
+  orderTabs_();
 }
 
 /* ------------------------------------------------------------------ */
