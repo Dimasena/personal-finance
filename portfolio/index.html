@@ -12,91 +12,107 @@
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Portfolio</title>
-<meta name="claude:search" content="A personal stock portfolio tracker that turns a list of buy and sell trades into holdings with average cost, profit and loss, allocation and value over time, in US dollars or tenge. It pulls the latest prices, a short market brief, per-stock news with an up or down tag, and upcoming earnings dates, and answers questions about your stocks. Dark fitness-app look with three score rings, like a recovery wearable app for investing.">
+<meta name="claude:search" content="A personal stock portfolio tracker for US and Kazakhstan (KASE) stocks that reads and writes a Google Sheet of trades. Shows holdings split by market with average cost and profit, today's change, a value and versus-S&P trend chart, news with up or down tags, earnings dates and net worth, in dollars or tenge. Dark fitness-app look with three score rings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#000;--card:#101417;--line:#1c2227;--ink:#f4f6f8;--mute:#86929c;--green:#19e56b;--yellow:#ffd60a;--red:#ff3b4e;--blue:#1f9cf0;--field:#0b1218}
-:root[data-theme=light]{color-scheme:light;--bg:#f2f4f6;--card:#fff;--line:#dfe4e8;--ink:#0b0f12;--mute:#5b6670;--green:#0a9e48;--yellow:#a37b00;--red:#d81f33;--blue:#0a72c2;--field:#f6f8fa}
+:root{color-scheme:dark;--bg:#000;--card:#101417;--card2:#0b1116;--line:#1c2227;--ink:#f4f6f8;--mute:#86929c;--green:#19e56b;--yellow:#ffd60a;--red:#ff3b4e;--blue:#1f9cf0;--violet:#9b8cff;--field:#0b1218}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(84px + env(safe-area-inset-bottom)) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
 main{max-width:620px;margin:0 auto;padding:12px 16px}
 .num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;letter-spacing:.01em;font-variant-numeric:tabular-nums}
 h1{font-size:15px;font-weight:600;margin:0;color:var(--mute)}
-h2{font-size:15px;font-weight:600;margin:0 0 12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+h2{font-size:15px;font-weight:600;margin:0 0 12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 h2 small{font-weight:500;color:var(--mute);font-size:13px}
-button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 a{color:var(--blue)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 10px}
-.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px}
-.seg button{min-height:38px;min-width:44px;padding:0 12px;border-radius:99px;font-weight:600;color:var(--mute);font-size:14px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px;gap:2px}
+.seg button{min-height:36px;min-width:44px;padding:0 14px;border-radius:99px;font-weight:600;color:var(--mute);font-size:14px;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg.wide{display:flex;width:100%;margin:0 0 14px}.seg.wide button{flex:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
 .hero{text-align:center;padding:22px 16px 18px}
-.big{font-size:76px;line-height:.9}
+.big{font-size:72px;line-height:.9}
 .chg{font-size:17px;font-weight:600;margin-top:8px}
 .up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--mute)}
 .sub{color:var(--mute);font-size:14px}
 .rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:20px}
 .ring{position:relative;text-align:center}
-.ring svg{width:100%;max-width:112px;display:block;margin:0 auto}
-.ring .v{position:absolute;inset:0 0 24px;display:flex;align-items:center;justify-content:center;font-size:28px}
-.ring .l{font-size:13px;color:var(--mute);margin-top:4px}
-.btn{min-height:48px;border-radius:14px;background:var(--blue);color:#fff;font-weight:600;padding:10px 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.ring svg{width:100%;max-width:104px;display:block;margin:0 auto}
+.ring .v{position:absolute;left:0;right:0;top:0;aspect-ratio:1;max-width:104px;margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:24px}
+.ring .l{font-size:13px;color:var(--ink);margin-top:6px;font-weight:600}
+.ring .d{font-size:12px;color:var(--mute);line-height:1.3}
+.btn{min-height:48px;border-radius:14px;background:var(--blue);color:#fff;font-weight:600;padding:10px 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .btn.alt{background:#1d2834;color:var(--ink)}
-:root[data-theme=light] .btn.alt{background:#e3e9ee}
 .btn:disabled{opacity:.5;cursor:default}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.row .btn{flex:1 1 150px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.row>*{flex:1 1 150px}
 .brief{font-size:16px;margin:0}
 .status{font-size:13px;color:var(--mute);margin-top:10px;min-height:1.3em}
 .status.err{color:var(--red)}
-.alloc{display:grid;gap:8px}
-.al{display:grid;grid-template-columns:56px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}
-.al .tr{height:12px;background:var(--field);border-radius:6px;overflow:hidden}
-.al .tr i{display:block;height:100%;border-radius:6px;background:var(--blue)}
-.al b{font-weight:600}.al span{text-align:right;color:var(--mute)}
-.list{list-style:none;margin:0;padding:0}
-.list li{border-top:1px solid var(--line);padding:12px 0}
-.list li:first-child{border-top:0;padding-top:0}
-.pos{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;align-items:baseline;min-height:44px}
-.pos .t{font-weight:600}
-.pos .n{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pos .val{text-align:right;font-size:22px}
-.pos .pl{text-align:right;font-size:13px}
-.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--field);color:var(--mute);margin-right:6px}
-.tag.up{background:rgba(25,229,107,.14);color:var(--green)}.tag.down{background:rgba(255,59,78,.14);color:var(--red)}
-.news a{font-weight:600;color:var(--ink);text-decoration:none}
-.news a:hover{text-decoration:underline}
-.news p{margin:4px 0 0;font-size:14px;color:var(--mute)}
-.news .meta{font-size:12px;color:var(--mute);margin-top:4px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 0 12px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 0 12px;scrollbar-width:none}
 .chips button{flex:none;min-height:36px;padding:0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--mute)}
 .chips button[aria-pressed=true]{color:var(--bg);background:var(--ink);border-color:var(--ink)}
-.spark{width:100%;height:120px;display:block}
-.ev{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.chart{width:100%;height:190px;display:block;touch-action:pan-y}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.alloc{display:grid;gap:8px}
+.al{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.al .tr{height:12px;background:var(--field);border-radius:6px;overflow:hidden}
+.al .tr i{display:block;height:100%;border-radius:6px}
+.al b{font-weight:600}.al span{text-align:right;color:var(--mute)}
+.mk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.mk button{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left}
+.mk small{display:block;color:var(--mute);font-size:13px}
+.mk .num{font-size:24px;display:block;line-height:1.1;margin:2px 0}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.stats div{background:var(--card2);border-radius:12px;padding:10px 12px}
+.stats small{display:block;color:var(--mute);font-size:13px}
+.stats b{font-size:17px}
+.list{list-style:none;margin:0;padding:0}
+.list>li{border-top:1px solid var(--line)}
+.list>li:first-child{border-top:0}
+.grp{font-size:13px;font-weight:600;color:var(--mute);padding:14px 0 6px;display:flex;justify-content:space-between;gap:8px}
+.list>li.grp{border-top:0}
+.pos{display:flex;gap:12px;width:100%;text-align:left;align-items:center;padding:12px 0;min-height:56px}
+.pos .l{flex:1}
+.pos .t{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pos .n{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.pos .r{text-align:right;flex:none}
+.pos .val{font-size:22px;display:block;line-height:1.1}
+.pos .pl{font-size:13px;display:block}
+.det{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:0 0 14px;font-size:14px}
+.det small{display:block;color:var(--mute);font-size:12px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--field);color:var(--mute);white-space:nowrap}
+.tag.up{background:rgba(25,229,107,.14);color:var(--green)}.tag.down{background:rgba(255,59,78,.14);color:var(--red)}
+.news li{padding:12px 0}
+.news a{font-weight:600;color:var(--ink);text-decoration:none}
+.news p{margin:4px 0 0;font-size:14px;color:var(--mute)}
+.news .meta{font-size:12px;color:var(--mute);margin-top:4px}
+.ev{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:8px 0}
 .ev span{color:var(--mute);white-space:nowrap}
-.field{display:grid;gap:4px;margin:0 0 12px}
-.field span{font-size:14px;color:var(--mute)}
-.field input,.field select,textarea{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:10px 12px;font-size:16px}
-textarea{height:auto;min-height:120px;resize:vertical;font:14px/1.4 ui-monospace,Menlo,monospace}
+.tr-row{display:flex;gap:10px;align-items:center;padding:10px 0;font-size:14px}
+.tr-row .w{flex:1}
+.tr-row small{display:block;color:var(--mute);font-size:12px}
+.tr-row button{flex:none;color:var(--red);min-height:40px;min-width:64px;border-radius:10px;background:rgba(255,59,78,.1);font-size:13px;font-weight:600}
+.field{display:block;margin:0 0 12px}
+.field span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.field input,.field select{display:block;width:100%;max-width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 12px;font-size:16px;-webkit-appearance:none;appearance:none}
+.field input[type=date]{line-height:46px;text-align:left}
+.field input[type=date]::-webkit-date-and-time-value{text-align:left}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
-.tbl{width:100%;border-collapse:collapse;font-size:14px}
-.tbl th,.tbl td{padding:8px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left}
-.tbl th{color:var(--mute);font-weight:500;border-top:0}
-.tbl button{color:var(--red);min-height:36px;padding:0 6px}
-.scroll{overflow-x:auto}
 .note{font-size:13px;color:var(--mute)}
-.ask{display:flex;gap:8px}.ask input{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:10px 12px;font-size:16px}
+.ask{display:flex;gap:8px}.ask input{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 12px;font-size:16px}
+.ask .btn{flex:none}
 .answer{white-space:pre-wrap;font-size:15px;margin:12px 0 0}
 .src{font-size:13px;margin-top:8px;display:flex;flex-direction:column;gap:2px}
-nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(6,9,12,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav button{min-height:52px;border-radius:12px;color:var(--mute);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav button[aria-current=page]{color:var(--ink);background:var(--card)}
 nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.view[hidden],[hidden]{display:none!important}
+[hidden]{display:none!important}
 .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -109,6 +125,7 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
     <div class="seg" role="group" aria-label="Currency"><button id="cUSD" aria-pressed="true">$</button><button id="cKZT" aria-pressed="false">₸</button></div>
   </div>
 
+  <!-- TODAY -->
   <section class="view" id="v-today">
     <div class="card hero">
       <div class="sub" id="heroLbl">Total value</div>
@@ -120,17 +137,19 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
     </div>
     <div class="card">
       <h2>Today's brief <small id="asOf"></small></h2>
-      <p class="brief" id="brief">No prices yet. Get today's prices and news: Claude searches the web for each of your stocks, the S&amp;P 500 and the tenge rate.</p>
-      <div class="row"><button class="btn" id="refresh">Get prices and news</button></div>
+      <p class="brief" id="brief">Loading…</p>
+      <div class="row"><button class="btn" id="refresh">Refresh</button></div>
       <div class="status" id="status"></div>
     </div>
     <div class="card">
-      <h2>Value over time <small id="sparkLbl"></small></h2>
-      <svg class="spark" id="spark" role="img" aria-label="Portfolio value over time"></svg>
-      <p class="note" id="sparkNote">A point is added each day you get prices.</p>
+      <h2><span>Trend</span><small id="trendLbl"></small></h2>
+      <div class="seg wide" role="group" aria-label="Chart"><button data-tm="value" aria-pressed="true">Value</button><button data-tm="perf" aria-pressed="false">vs S&amp;P</button></div>
+      <svg class="chart" id="chart" role="img" aria-label="Portfolio trend"></svg>
+      <div class="legend" id="legend"></div>
+      <div class="chips" id="ranges" style="margin:10px 0 0"></div>
     </div>
     <div class="card">
-      <h2>Where the money is</h2>
+      <h2><span>Where the money is</span><small id="spread"></small></h2>
       <div class="alloc" id="alloc"></div>
     </div>
     <div class="card">
@@ -139,60 +158,71 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
     </div>
   </section>
 
+  <!-- STOCKS -->
   <section class="view" id="v-stocks" hidden>
+    <div class="seg wide" role="group" aria-label="Market" id="mkt"><button data-m="all" aria-pressed="true">All</button><button data-m="US" aria-pressed="false">US</button><button data-m="KZ" aria-pressed="false">KASE</button></div>
     <div class="card">
-      <h2>Holdings <small id="hCount"></small></h2>
+      <div class="sub" id="sLbl">All stocks</div>
+      <div class="num" style="font-size:48px;line-height:1" id="sTotal">—</div>
+      <div class="chg" id="sDay" style="margin-top:4px">&nbsp;</div>
+      <div class="stats" id="sStats"></div>
+      <div class="mk" id="sMk"></div>
+    </div>
+    <div class="card">
+      <h2><span>Holdings</span><small>tap a stock for details</small></h2>
       <ul class="list" id="holdings"></ul>
     </div>
     <div class="card">
       <h2>Add a trade</h2>
-      <form id="tradeForm">
+      <form id="tradeForm" novalidate>
         <div class="grid2">
           <label class="field"><span>Buy or sell</span><select id="fSide"><option>Buy</option><option>Sell</option></select></label>
-          <label class="field"><span>Date</span><input id="fDate" type="date" required></label>
-          <label class="field"><span>Ticker</span><input id="fTicker" placeholder="NASDAQ:AMZN" required autocapitalize="characters"></label>
-          <label class="field"><span>Name</span><input id="fName" placeholder="Amazon"></label>
-          <label class="field"><span>Market</span><select id="fMarket"><option value="US">US ($)</option><option value="KZ">KZ (₸)</option></select></label>
-          <label class="field"><span>Shares</span><input id="fShares" inputmode="decimal" required></label>
+          <label class="field"><span>Market</span><select id="fMarket"><option value="US">US ($)</option><option value="KZ">KASE (₸)</option></select></label>
         </div>
-        <label class="field"><span>Price per share ($ for US, ₸ for KZ)</span><input id="fPrice" inputmode="decimal" required></label>
+        <label class="field"><span>Date</span><input id="fDate" type="date"></label>
+        <div class="grid2">
+          <label class="field"><span>Ticker</span><input id="fTicker" placeholder="AMZN" autocapitalize="characters" autocomplete="off"></label>
+          <label class="field"><span>Name</span><input id="fName" placeholder="Amazon" autocomplete="off"></label>
+          <label class="field"><span>Shares</span><input id="fShares" inputmode="decimal" autocomplete="off"></label>
+          <label class="field"><span id="fPriceLbl">Price per share, $</span><input id="fPrice" inputmode="decimal" autocomplete="off"></label>
+        </div>
         <button class="btn" style="width:100%">Save trade</button>
         <div class="status" id="tradeMsg"></div>
       </form>
     </div>
     <div class="card">
-      <h2>Trades <small id="tradesSrc">newest first</small></h2>
-      <div class="scroll"><table class="tbl" id="trades"></table></div>
-    </div>
-    <div class="card" id="importCard">
-      <h2>Import from your Trades tab</h2>
-      <p class="note">In the Personal Finances sheet, select the rows of the Trades tab (Date, Buy/Sell, Ticker, Name, Market, Shares, Price), copy, and paste here. This replaces the trades above.</p>
-      <textarea id="paste" placeholder="07.12.2026	Buy	NASDAQ:AMZN	Amazon	US	5	238"></textarea>
-      <div class="row"><button class="btn alt" id="importBtn">Replace trades with pasted rows</button><button class="btn alt" id="copyBtn">Copy trades</button></div>
-      <div class="status" id="importMsg"></div>
+      <h2><span>Trades</span><small id="tradesSrc"></small></h2>
+      <ul class="list" id="trades"></ul>
     </div>
   </section>
 
+  <!-- NEWS -->
   <section class="view" id="v-news" hidden>
+    <div class="card">
+      <h2><span>News mood</span><small id="moodSrc"></small></h2>
+      <div class="alloc" id="moodBars"></div>
+    </div>
     <div class="chips" id="chips"></div>
     <div class="card"><ul class="list news" id="news"></ul></div>
   </section>
 
+  <!-- ASK -->
   <section class="view" id="v-ask" hidden>
     <div class="card">
       <h2>Ask about your stocks</h2>
-      <p class="note">Claude searches the web. Only your tickers and the question are sent, not your amounts. It explains; it doesn't tell you what to buy or sell.</p>
       <form class="ask" id="askForm"><input id="q" placeholder="Why did Nebius move this week?" aria-label="Question"><button class="btn">Ask</button></form>
       <div class="chips" id="quick" style="margin-top:12px"></div>
       <div class="answer" id="answer"></div>
       <div class="src" id="sources"></div>
+      <div class="row"><a class="btn alt" id="claudeLink" href="https://claude.ai/new" target="_blank" rel="noopener">Ask in the Claude app</a></div>
+      <p class="note">Only your tickers and the question are sent, not your amounts.</p>
     </div>
     <div class="card">
-      <h2>Your sheet <small id="connState"></small></h2>
+      <h2><span>Your sheet</span><small id="connState"></small></h2>
       <p class="note" id="connNote"></p>
-      <label class="field"><span>Key from setupPortfolioApp</span><input id="keyIn" type="password" autocomplete="off" placeholder="Paste the key or the whole link"></label>
       <div class="row"><button class="btn" id="pairBtn">Connect this device</button></div>
       <p class="note" id="pairNote">Run allowNewDevice in the expense tracker's Apps Script, then tap this within 5 minutes. Or paste the key:</p>
+      <label class="field" id="keyField"><span>Key from setupPortfolioApp</span><input id="keyIn" type="password" autocomplete="off" placeholder="Paste the key or the whole link"></label>
       <div class="row"><button class="btn alt" id="keyBtn">Connect with key</button><button class="btn alt" id="unlinkBtn">Disconnect</button></div>
     </div>
   </section>
@@ -210,22 +240,24 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? String(u) : '';
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => ymd(new Date());
 const sym = t => String(t).split(':').pop().toUpperCase();
 const KEY = 'portfolio.v1';
 // The expense tracker's Apps Script web app (same URL as in ../index.html). Its portfolio actions need your private key.
 const API = 'https://script.google.com/macros/s/AKfycbzgcjb4IdKOg30fFWrZTJKJ_3ETm_ViA7F_hlC-80jK78E-HjPdm0_2rus67wTgseo/exec';
+const COL = { US: 'var(--blue)', KZ: 'var(--yellow)' };
 
-let S = { trades: [], market: null, history: [], cur: 'USD', key: '', totals: null, u: 0 };
+let S = { trades: [], market: null, history: [], cur: 'USD', key: '', totals: null, sheetHist: [], perf: [], u: 0 };
 try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && Array.isArray(o.trades)) S = Object.assign(S, o); } catch (e) {}
-let db = null, docRef = null, view = 'today', newsFilter = 'All';
+let view = 'today', newsFilter = 'All', mkt = 'all', open = '', trendMode = 'value', range = '3M';
 
-// A key in the link (?k=…) connects this device to the sheet. It stays in the link so the Home Screen icon keeps it.
 const keyOf = v => (String(v || '').match(/[?&]k=([a-f0-9]{32,})/i) || String(v || '').match(/^\s*([a-f0-9]{32,})\s*$/i) || [])[1] || '';
 const linkKey = keyOf(location.search);
 if (linkKey && linkKey !== S.key) { S.key = linkKey; S.trades = []; S.market = null; }
 const sheet = () => !!S.key;
 
+function save() { S.u = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 async function api(params) {
   const u = new URL(API);
   Object.entries(Object.assign({ key: S.key }, params)).forEach(([k, v]) => u.searchParams.set(k, v));
@@ -237,18 +269,14 @@ async function api(params) {
 function gotTrades(j) {
   S.trades = j.trades.map(t => Object.assign({ id: 'r' + t.row }, t));
   S.totals = j.totals || null;
+  if (Array.isArray(j.history)) S.sheetHist = j.history;
+  if (Array.isArray(j.perf)) S.perf = j.perf;
   save();
 }
+function setStatus(t, err) { const st = $('status'); st.className = 'status' + (err ? ' err' : ''); st.textContent = t; }
 async function loadTrades() {
   try { gotTrades(await api({ action: 'trades' })); render(); return true; }
   catch (e) { setStatus(e.code === 'key' ? e.message : 'Could not reach your sheet: ' + e.message, true); return false; }
-}
-function setStatus(t, err) { const st = $('status'); st.className = 'status' + (err ? ' err' : ''); st.textContent = t; }
-
-function save() {
-  S.u = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-  if (docRef) docRef.set(JSON.parse(JSON.stringify(S))).catch(() => {});
 }
 
 /* ---------- maths (same average-cost rules as the sheet) ---------- */
@@ -256,7 +284,8 @@ function holdings() {
   const out = {};
   [...S.trades].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).forEach(t => {
     const k = t.ticker.toUpperCase();
-    const h = out[k] || (out[k] = { ticker: k, s: sym(k), name: t.name || sym(k), market: t.market, shares: 0, cost: 0, realized: 0 });
+    const h = out[k] || (out[k] = { ticker: k, s: sym(k), name: t.name || sym(k), market: t.market, shares: 0, cost: 0, realized: 0, n: 0 });
+    h.n++;
     if (t.side === 'Sell') {
       const q = Math.min(t.shares, h.shares); if (!q) return;
       const avg = h.cost / h.shares; h.realized += (t.price - avg) * q; h.cost -= avg * q; h.shares -= q;
@@ -265,118 +294,248 @@ function holdings() {
   return Object.values(out);
 }
 const fx = () => (S.market && S.market.usdkzt) || 0;
-function quote(s) { return S.market && (S.market.quotes || []).find(q => sym(q.symbol) === s); }
-function toUSD(v, market) { return market === 'KZ' ? (fx() ? v / fx() : NaN) : v; }
+const quote = s => S.market && (S.market.quotes || []).find(q => sym(q.symbol) === s);
+const toUSD = (v, m) => m === 'KZ' ? (fx() ? v / fx() : NaN) : v;
+const pctOf = (a, b) => b ? (a / b - 1) * 100 : 0;
 
 function rows() {
   return holdings().filter(h => h.shares > 1e-9).map(h => {
     const q = quote(h.s);
     const price = q && q.price > 0 ? q.price : h.cost / h.shares;
     const prev = q && q.prevClose > 0 ? q.prevClose : price;
-    const value = toUSD(price * h.shares, h.market), cost = toUSD(h.cost, h.market);
-    return Object.assign(h, { priced: !!q, price, value, cost, day: toUSD((price - prev) * h.shares, h.market), dayPct: prev ? (price / prev - 1) * 100 : 0, plPct: cost ? (value / cost - 1) * 100 : 0 });
+    const nv = price * h.shares, nd = (price - prev) * h.shares;   // native: $ for US, ₸ for KZ
+    return Object.assign(h, { priced: !!q, price, avg: h.cost / h.shares, nv, nd, value: toUSD(nv, h.market), costUSD: toUSD(h.cost, h.market), day: toUSD(nd, h.market), dayPct: pctOf(price, prev), plPct: pctOf(nv, h.cost) });
   }).sort((a, b) => (b.value || 0) - (a.value || 0));
 }
-function money(usd, digits) {
-  if (!isFinite(usd)) return '—';
-  if (S.cur === 'KZT' && fx()) return Math.round(usd * fx()).toLocaleString('ru-RU') + ' ₸';
-  return '$' + usd.toLocaleString('en-US', { maximumFractionDigits: digits ?? 0, minimumFractionDigits: digits ?? 0 });
+function sum(R) {
+  const ok = R.filter(r => isFinite(r.value));
+  const v = ok.reduce((a, r) => a + r.value, 0), c = ok.reduce((a, r) => a + r.costUSD, 0), d = ok.reduce((a, r) => a + r.day, 0);
+  const nv = R.reduce((a, r) => a + r.nv, 0), nc = R.reduce((a, r) => a + r.cost, 0), nd = R.reduce((a, r) => a + r.nd, 0);
+  return { v, c, d, dp: v - d ? d / (v - d) * 100 : 0, nv, nc, nd, ndp: nv - nd ? nd / (nv - nd) * 100 : 0, n: R.length };
 }
-const pct = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
+// money: a dollar amount shown in the chosen currency; nat: an amount in its own market's currency
+function money(usd, cur = S.cur) {
+  if (!isFinite(usd)) return '—';
+  if (cur === 'KZT' && fx()) return Math.round(usd * fx()).toLocaleString('ru-RU') + ' ₸';
+  return (usd < 0 ? '−$' : '$') + Math.abs(usd).toLocaleString('en-US', { maximumFractionDigits: Math.abs(usd) < 100 ? 2 : 0 });
+}
+const nat = (v, m) => m === 'KZ' ? (v < 0 ? '−' : '') + Math.round(Math.abs(v)).toLocaleString('ru-RU') + ' ₸' : money(v, 'USD');
+const signed = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
+const pct = v => signed(v, x => x.toFixed(2) + '%');
 const dir = v => v > 0.005 ? 'up' : v < -0.005 ? 'down' : 'flat';
+const fmtDate = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
 
-/* ---------- rendering ---------- */
-function ring(val, label, color, text) {
-  const r = 42, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, val / 100));
-  return `<div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 50 50)"/></svg><div class="v num">${esc(text)}</div><div class="l">${esc(label)}</div></div>`;
+/* ---------- news mood without Claude: headline word matching ---------- */
+const UPW = /\b(beat|beats|surge[sd]?|soar(s|ed)?|jump(s|ed)?|rall(y|ies|ied)|record|upgrade[sd]?|raise[sd]?|strong|growth|gain(s|ed)?|rise[sn]?|rising|tops?|bullish|outperform\w*|expand(s|ed)?|wins?|won|approv(al|ed|es)|partnership|deal|boost(s|ed)?|climb(s|ed)?|higher|accelerat\w*|doubl(e|ed|es)|brilliant)\b/i;
+const DNW = /\b(miss(es|ed)?|fall(s|ing)?|fell|drop(s|ped)?|plunge[sd]?|slump(s|ed)?|tumble[sd]?|downgrade[sd]?|cuts?|weak\w*|lawsuit|probe|investigation|decline[sd]?|loss(es)?|sell-?off|bearish|warn(s|ing)?|layoffs?|bans?|fine[sd]?|fears?|slides?|sinks?|lower|crash\w*|halt\w*|disaster|recall)\b/i;
+function tone(n) {
+  if (n.why) return n.sentiment;   // Claude tagged it
+  const u = UPW.test(n.title), d = DNW.test(n.title);
+  return u && !d ? 'up' : d && !u ? 'down' : 'flat';
+}
+function mood(list) {
+  if (!list.length) return null;
+  const u = list.filter(n => tone(n) === 'up').length, d = list.filter(n => tone(n) === 'down').length;
+  return Math.round(50 + 50 * (u - d) / list.length);
+}
+const claudeMood = () => !!(S.market && (S.market.news || []).some(n => n.why) && S.market.mood !== null && isFinite(S.market.mood));
+
+/* ---------- today ---------- */
+function ring(f, color, text, label, desc) {
+  const r = 42, c = 2 * Math.PI * r; f = Math.max(0, Math.min(1, f));
+  return `<div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/></svg><div class="v num">${esc(text)}</div><div class="l">${esc(label)}</div><div class="d">${esc(desc)}</div></div>`;
 }
 
 function renderToday() {
-  const R = rows(), ok = R.filter(r => isFinite(r.value));
-  const total = ok.reduce((a, r) => a + r.value, 0), cost = ok.reduce((a, r) => a + r.cost, 0), day = ok.reduce((a, r) => a + r.day, 0);
-  const priced = S.market && R.some(r => r.priced);
+  const R = rows(), T = sum(R), priced = !!S.market && R.some(r => r.priced);
   $('heroLbl').textContent = priced ? 'Total value' : 'Invested (no prices yet)';
-  $('total').textContent = money(total);
-  const dp = total - day ? day / (total - day) * 100 : 0;
-  $('dayChg').className = 'chg ' + dir(day);
-  $('dayChg').textContent = priced ? (day >= 0 ? '+' : '−') + money(Math.abs(day)) + ' today · ' + pct(dp) : ' ';
-  const T = S.totals;
-  $('nwLine').textContent = sheet() && T && T.netWorthKZT ? 'Net worth with cash and debts: ' + Math.round(T.netWorthKZT).toLocaleString('ru-RU') + ' ₸' : '';
-  $('plLine').textContent = priced ? 'Since you bought: ' + (total >= cost ? '+' : '−') + money(Math.abs(total - cost)) + ' (' + pct(cost ? (total / cost - 1) * 100 : 0) + ')' : (R.some(r => r.market === 'KZ') ? 'KZ stocks show once the tenge rate is fetched' : '');
-  // rings: spread (1 - concentration), day vs S&P, news mood
-  const w = ok.map(r => r.value / (total || 1)), hhi = w.reduce((a, x) => a + x * x, 0), n = w.length;
-  const spread = n > 1 ? Math.round((1 - hhi) / (1 - 1 / n) * 100) : 0;
-  const spy = quote('SPY'), spyPct = spy && spy.prevClose ? (spy.price / spy.prevClose - 1) * 100 : null;
-  const edge = priced && spyPct !== null ? dp - spyPct : null;
-  const mood = S.market && isFinite(S.market.mood) ? Math.round(S.market.mood) : null;
+  $('total').textContent = money(T.v);
+  $('dayChg').className = 'chg ' + dir(T.d);
+  $('dayChg').textContent = priced ? signed(T.d, money) + ' today · ' + pct(T.dp) : ' ';
+  $('plLine').textContent = priced ? 'Since you bought: ' + signed(T.v - T.c, money) + ' (' + pct(pctOf(T.v, T.c)) + ')' : '';
+  const tot = S.totals;
+  $('nwLine').textContent = sheet() && tot && tot.netWorthKZT ? 'Net worth with cash and debts: ' + (S.cur === 'USD' && fx() ? money(tot.netWorthKZT / fx()) : Math.round(tot.netWorthKZT).toLocaleString('ru-RU') + ' ₸') : '';
+
+  // Ring 1: today vs S&P today; ring 2: you vs S&P since your first trade; ring 3: news mood
+  const spy = quote('SPY'), spyPct = spy && spy.prevClose ? pctOf(spy.price, spy.prevClose) : null;
+  const P = S.perf, last = P.length ? P[P.length - 1] : null;
+  const edge = last ? (last[1] - last[2]) * 100 : null;
+  const news = (S.market && S.market.news) || [], m = claudeMood() ? Math.round(S.market.mood) : mood(news);
+  const tcol = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--line)';
   $('rings').innerHTML =
-    ring(edge === null ? 0 : 50 + edge * 25, 'vs S&P today', edge === null ? 'var(--line)' : edge >= 0 ? 'var(--green)' : 'var(--red)', edge === null ? '—' : (edge >= 0 ? '+' : '−') + Math.abs(edge).toFixed(1)) +
-    ring(spread, 'Spread', spread >= 67 ? 'var(--green)' : spread >= 34 ? 'var(--yellow)' : 'var(--red)', spread) +
-    ring(mood ?? 0, 'News mood', mood === null ? 'var(--line)' : mood >= 60 ? 'var(--green)' : mood >= 40 ? 'var(--yellow)' : 'var(--red)', mood ?? '—');
-  // brief
-  if (S.market) {
-    $('brief').textContent = S.market.brief || '';
-    $('asOf').textContent = 'as of ' + (S.market.asOf || S.market.fetched || '');
-    $('refresh').textContent = 'Refresh';
-  }
-  // allocation
-  $('alloc').innerHTML = ok.map(r => { const p = r.value / (total || 1) * 100; return `<div class="al"><b>${esc(r.s)}</b><div class="tr"><i style="width:${p.toFixed(1)}%"></i></div><span>${p.toFixed(0)}%</span></div>`; }).join('') || '<p class="note">No holdings yet.</p>';
-  // events
+    ring(priced ? 0.5 + T.dp / 6 : 0, tcol(T.dp), priced ? signed(T.dp, x => x.toFixed(1) + '%') : '—', 'Today', spyPct === null ? '' : 'S&P ' + signed(spyPct, x => x.toFixed(1) + '%')) +
+    ring(edge === null ? 0 : 0.5 + edge / 40, tcol(edge), edge === null ? '—' : signed(edge, x => x.toFixed(1)), 'vs S&P', last ? 'all time, pts' : 'no data yet') +
+    ring(m === null ? 0 : m / 100, m === null ? 'var(--line)' : m >= 60 ? 'var(--green)' : m >= 40 ? 'var(--yellow)' : 'var(--red)', m ?? '—', 'News mood', m === null ? 'no news yet' : m >= 60 ? 'mostly good' : m >= 40 ? 'mixed' : 'mostly bad');
+
+  $('brief').textContent = (S.market && S.market.brief) || autoBrief(R, T, spyPct);
+  $('asOf').textContent = S.market ? 'as of ' + (S.market.asOf || '') : '';
+
+  const ok = R.filter(r => isFinite(r.value));
+  $('alloc').innerHTML = ok.map(r => { const p = r.value / (T.v || 1) * 100; return `<div class="al"><b>${esc(r.s)}</b><div class="tr"><i style="width:${p.toFixed(1)}%;background:${COL[r.market]}"></i></div><span>${p.toFixed(0)}%</span></div>`; }).join('') || '<p class="note">No holdings yet.</p>';
+  const w = ok.map(r => r.value / (T.v || 1)), n = w.length, hhi = w.reduce((a, x) => a + x * x, 0);
+  $('spread').textContent = n > 1 ? 'spread ' + Math.round((1 - hhi) / (1 - 1 / n) * 100) + '/100 · blue US, yellow KASE' : '';
+
   const held = new Set(R.map(r => r.s));
   const ev = ((S.market && S.market.earnings) || []).filter(e => held.has(sym(e.symbol)) && e.date >= today()).sort((a, b) => a.date < b.date ? -1 : 1);
-  $('events').innerHTML = ev.map(e => `<li class="ev"><b>${esc(sym(e.symbol))} earnings</b><span>${esc(fmtDate(e.date))}${e.confirmed ? '' : ' (expected)'}</span></li>`).join('') || '<li class="note">Earnings dates appear after you get prices.</li>';
-  drawSpark();
-}
-function fmtDate(d) { const x = new Date(d + 'T12:00'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
-
-function drawSpark() {
-  const svg = $('spark'), H = S.history.filter(h => isFinite(h.usd)), W = svg.clientWidth || 300, h = 120;
-  $('sparkNote').hidden = H.length > 1;
-  if (H.length < 2) { svg.innerHTML = H.length ? `<circle cx="${W / 2}" cy="${h / 2}" r="4" fill="var(--blue)"/>` : ''; $('sparkLbl').textContent = ''; return; }
-  const vals = H.map(x => x.usd), lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
-  const pts = H.map((x, i) => [(i / (H.length - 1)) * (W - 8) + 4, h - 16 - ((x.usd - lo) / sp) * (h - 32)]);
-  const up = vals[vals.length - 1] >= vals[0], col = up ? 'var(--green)' : 'var(--red)';
-  svg.setAttribute('viewBox', `0 0 ${W} ${h}`);
-  svg.innerHTML = `<polyline fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => p.join(',')).join(' ')}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="4" fill="${col}"/>`;
-  $('sparkLbl').textContent = fmtDate(H[0].date) + ' – ' + fmtDate(H.at(-1).date) + ' · ' + pct((vals.at(-1) / vals[0] - 1) * 100);
+  $('events').innerHTML = ev.map(e => `<li class="ev"><b>${esc(sym(e.symbol))} earnings</b><span>${esc(fmtDate(e.date))}${e.confirmed ? '' : ' (expected)'}</span></li>`).join('') || '<li class="note">Earnings dates appear after prices load.</li>';
+  drawChart();
 }
 
+function autoBrief(R, T, spyPct) {
+  if (!S.market || !R.some(r => r.priced)) return 'Tap Refresh to load prices and news.';
+  const P = R.filter(r => r.priced).sort((a, b) => b.dayPct - a.dayPct);
+  const word = v => v >= 0 ? 'rose' : 'fell';
+  let s = `Your stocks ${word(T.dp)} ${Math.abs(T.dp).toFixed(2)}% today (${signed(T.d, money)})`;
+  s += spyPct === null ? '. ' : `; the S&P 500 ${word(spyPct)} ${Math.abs(spyPct).toFixed(2)}%. `;
+  if (P.length > 1) s += `Best: ${P[0].s} ${pct(P[0].dayPct)}. Worst: ${P[P.length - 1].s} ${pct(P[P.length - 1].dayPct)}. `;
+  const us = sum(R.filter(r => r.market === 'US')), kz = sum(R.filter(r => r.market === 'KZ'));
+  if (us.n && kz.n) s += `US ${pct(us.ndp)}, KASE ${pct(kz.ndp)}. `;
+  const soon = (S.market.earnings || []).filter(e => e.date >= today() && (new Date(e.date) - new Date()) < 8 * 864e5);
+  if (soon.length) s += soon.map(e => `${sym(e.symbol)} reports ${fmtDate(e.date)}.`).join(' ');
+  return s.trim();
+}
+
+/* ---------- trend chart ---------- */
+const RANGES = { '1M': 31, '3M': 92, '1Y': 366, 'All': 1e5 };
+function series() {
+  const from = ymd(new Date(Date.now() - RANGES[range] * 864e5));
+  if (trendMode === 'perf') {
+    const P = S.perf.filter(r => r[0] >= from);
+    if (P.length < 2) return null;
+    const b = P[0];   // rebased to the start of the range
+    const re = i => P.map(r => [r[0], ((1 + r[i]) / (1 + b[i]) - 1) * 100]);
+    return { unit: '%', lines: [['You', 'var(--green)', re(1)], ['S&P 500', 'var(--mute)', re(2)], ['Nasdaq-100', 'var(--violet)', re(3)]] };
+  }
+  let H = S.sheetHist.filter(r => r[0] >= from && r[2] > 0);
+  const usd = S.cur === 'USD' && fx(), conv = v => usd ? v / fx() : v;
+  if (H.length >= 2) return { unit: usd ? '$' : '₸', lines: [['Stocks value', 'var(--green)', H.map(r => [r[0], conv(r[2])])], ['Money put in', 'var(--mute)', H.map(r => [r[0], conv(r[1])]), true]] };
+  H = S.history.filter(r => r.date >= from);
+  if (H.length >= 2) return { unit: '$', lines: [['Value', 'var(--green)', H.map(r => [r.date, r.usd])]] };
+  return null;
+}
+function drawChart() {
+  const svg = $('chart'), W = svg.clientWidth || 320, Hh = 190, pad = { l: 4, r: 58, t: 10, b: 20 };
+  $('ranges').innerHTML = Object.keys(RANGES).map(k => `<button aria-pressed="${k === range}" data-r="${k}">${k}</button>`).join('');
+  document.querySelectorAll('[data-tm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tm === trendMode));
+  const sr = series();
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`);
+  if (!sr) {
+    svg.innerHTML = `<text x="${W / 2}" y="${Hh / 2}" text-anchor="middle" fill="var(--mute)" font-size="13">${sheet() ? 'No history for this range yet' : 'Connect your sheet for history'}</text>`;
+    $('legend').innerHTML = ''; $('trendLbl').textContent = ''; return;
+  }
+  const all = sr.lines.flatMap(l => l[2]), dates = [...new Set(all.map(p => p[0]))].sort();
+  let lo = Math.min(...all.map(p => p[1])), hi = Math.max(...all.map(p => p[1]));
+  if (sr.unit === '%') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const sp = hi - lo || 1; lo -= sp * 0.05; hi += sp * 0.05;
+  const t0 = new Date(dates[0]).getTime(), t1 = new Date(dates[dates.length - 1]).getTime();
+  const X = d => pad.l + (new Date(d).getTime() - t0) / ((t1 - t0) || 1) * (W - pad.l - pad.r);
+  const Y = v => pad.t + (hi - v) / (hi - lo) * (Hh - pad.t - pad.b);
+  const fv = v => sr.unit === '%' ? signed(v, x => x.toFixed(1) + '%') : sr.unit === '$' ? '$' + Math.round(v).toLocaleString('en-US') : (v / 1e6).toFixed(2) + 'M ₸';
+  let out = '';
+  if (sr.unit === '%') out += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1"/>`;
+  out += `<text x="${pad.l}" y="${Hh - 4}" fill="var(--mute)" font-size="11">${esc(fmtDate(dates[0]))}</text><text x="${W - pad.r}" y="${Hh - 4}" fill="var(--mute)" font-size="11" text-anchor="end">${esc(fmtDate(dates[dates.length - 1]))}</text>`;
+  const ends = [];
+  sr.lines.forEach(([name, col, pts, dash]) => {
+    out += `<polyline fill="none" stroke="${col}" stroke-width="${dash ? 1.5 : 2.5}" ${dash ? 'stroke-dasharray="4 4"' : ''} stroke-linejoin="round" points="${pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>`;
+    const lp = pts[pts.length - 1]; ends.push([Y(lp[1]), fv(lp[1]), col]);
+  });
+  ends.sort((a, b) => a[0] - b[0]).forEach((e, i, a) => { if (i && e[0] - a[i - 1][0] < 13) e[0] = a[i - 1][0] + 13; out += `<text x="${W - pad.r + 6}" y="${e[0] + 4}" fill="${e[2]}" font-size="11" font-weight="600">${esc(e[1])}</text>`; });
+  svg.innerHTML = out;
+  $('legend').innerHTML = sr.lines.map(l => `<span><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join('');
+  const main = sr.lines[0][2];
+  $('trendLbl').textContent = sr.unit === '%' ? 'return since ' + fmtDate(dates[0]) : signed(pctOf(main[main.length - 1][1], main[0][1]), x => x.toFixed(1) + '%') + ' in range';
+}
+
+/* ---------- stocks ---------- */
 function renderStocks() {
-  const R = rows();
-  $('hCount').textContent = R.length + ' stocks';
-  $('importCard').hidden = sheet();
-  $('tradesSrc').textContent = sheet() ? 'from your Trades tab' : 'newest first';
-  $('holdings').innerHTML = R.map(r => `<li><div class="pos">
-    <span class="t">${esc(r.s)} <span class="tag ${r.priced ? dir(r.dayPct) : ''}">${r.priced ? esc(pct(r.dayPct)) : 'no price'}</span></span><span class="val num">${esc(money(r.value))}</span>
-    <span class="n">${esc(r.name)} · ${+r.shares.toFixed(4)} × ${esc(r.market === 'KZ' ? Math.round(r.price).toLocaleString('ru-RU') + ' ₸' : '$' + r.price.toFixed(2))}</span><span class="pl ${dir(r.plPct)}">${esc(pct(r.plPct))} since bought</span>
-  </div></li>`).join('') || '<li class="note">No holdings. Add a trade below.</li>';
-  const T = [...S.trades].sort((a, b) => a.date < b.date ? 1 : -1);
-  $('trades').innerHTML = '<tr><th>Date</th><th>Side</th><th>Ticker</th><th>Shares</th><th>Price</th><th></th></tr>' +
-    T.map(t => `<tr><td>${esc(fmtDate(t.date))}</td><td>${esc(t.side)}</td><td>${esc(sym(t.ticker))}</td><td>${esc(+t.shares)}</td><td>${esc(t.market === 'KZ' ? t.price.toLocaleString('ru-RU') + ' ₸' : '$' + t.price)}</td><td><button data-del="${esc(t.id)}" aria-label="Delete trade">Delete</button></td></tr>`).join('');
+  document.querySelectorAll('#mkt button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mkt));
+  const all = rows(), R = mkt === 'all' ? all : all.filter(r => r.market === mkt), T = sum(R);
+  const native = mkt !== 'all';
+  const show = v => native ? nat(v, mkt) : money(v);
+  $('sLbl').textContent = mkt === 'all' ? 'All stocks' : mkt === 'US' ? 'US stocks, in dollars' : 'KASE stocks, in tenge';
+  $('sTotal').textContent = native ? nat(T.nv, mkt) : money(T.v);
+  const d = native ? T.nd : T.d, dp = native ? T.ndp : T.dp;
+  $('sDay').className = 'chg ' + dir(d);
+  $('sDay').textContent = S.market ? signed(d, show) + ' today · ' + pct(dp) : ' ';
+  const cost = native ? T.nc : T.c, val = native ? T.nv : T.v;
+  const real = R.reduce((a, r) => a + (native ? r.realized : (toUSD(r.realized, r.market) || 0)), 0);
+  $('sStats').innerHTML = [
+    ['Put in', esc(show(cost))],
+    ['Profit now', `<span class="${dir(val - cost)}">${esc(signed(val - cost, show))}<br>${esc(pct(pctOf(val, cost)))}</span>`],
+    ['Profit from sales', `<span class="${dir(real)}">${esc(signed(real, show))}</span>`],
+    ['Stocks', String(R.length)],
+  ].map(s => `<div><small>${esc(s[0])}</small><b>${s[1]}</b></div>`).join('');
+  $('sMk').hidden = native;
+  if (!native) {
+    $('sMk').innerHTML = ['US', 'KZ'].map(m => { const t = sum(all.filter(r => r.market === m)); return `<button data-go="${m}"><small>${m === 'US' ? 'US' : 'KASE'} · ${t.n} stocks</small><span class="num">${esc(nat(t.nv, m))}</span><span class="${dir(t.nd)}" style="font-size:13px">${S.market ? esc(pct(t.ndp)) + ' today' : ''}</span></button>`; }).join('');
+  }
+  const groups = mkt === 'all' ? ['US', 'KZ'] : [mkt];
+  $('holdings').innerHTML = groups.map(g => {
+    const G = R.filter(r => r.market === g); if (!G.length) return '';
+    const t = sum(G);
+    return (groups.length > 1 ? `<li class="grp"><span>${g === 'US' ? 'US stocks' : 'KASE stocks'}</span><span>${esc(nat(t.nv, g))}</span></li>` : '') + G.map(r => {
+      const w = r.value / (T.v || 1) * 100;
+      return `<li><button class="pos" data-open="${esc(r.ticker)}" aria-expanded="${open === r.ticker}">
+        <span class="l"><span class="t">${esc(r.s)} <span class="tag ${r.priced ? dir(r.dayPct) : ''}">${r.priced ? esc(pct(r.dayPct)) : 'no price'}</span></span><span class="n">${esc(r.name)} · ${+r.shares.toFixed(4)} shares</span></span>
+        <span class="r"><span class="val num">${esc(nat(r.nv, r.market))}</span><span class="pl ${dir(r.plPct)}">${esc(pct(r.plPct))}</span></span></button>
+        ${open === r.ticker ? `<div class="det">${[
+          ['Price now', nat(r.price, r.market)], ['Average buy price', nat(r.avg, r.market)],
+          ['Put in', nat(r.cost, r.market)], ['Profit now', signed(r.nv - r.cost, v => nat(v, r.market))],
+          ['Today', signed(r.nd, v => nat(v, r.market))], ['Share of portfolio', isFinite(w) ? w.toFixed(1) + '%' : '—'],
+          ['Profit from sales', signed(r.realized, v => nat(v, r.market))], ['Trades', String(r.n)],
+        ].map(x => `<div><small>${esc(x[0])}</small>${esc(x[1])}</div>`).join('')}</div>` : ''}</li>`;
+    }).join('');
+  }).join('') || '<li class="note" style="padding:12px 0">No holdings here yet.</li>';
+
+  const TR = [...S.trades].filter(t => mkt === 'all' || t.market === mkt).sort((a, b) => a.date < b.date ? 1 : -1);
+  $('tradesSrc').textContent = sheet() ? 'from your Trades tab' : 'on this device';
+  $('trades').innerHTML = TR.map(t => `<li class="tr-row"><span class="w"><b>${esc(t.side)} ${esc(sym(t.ticker))}</b> · ${esc(+t.shares)} × ${esc(nat(t.price, t.market))}<small>${esc(fmtDate(t.date))} · ${esc(t.name || '')}</small></span><button data-del="${esc(t.id)}">Delete</button></li>`).join('') || '<li class="note" style="padding:10px 0">No trades.</li>';
 }
 
+/* ---------- news ---------- */
 function renderNews() {
   const N = (S.market && S.market.news) || [];
   const syms = ['All', ...new Set(N.map(n => sym(n.symbol)))];
   if (!syms.includes(newsFilter)) newsFilter = 'All';
+  $('moodSrc').textContent = claudeMood() ? 'by Claude' : 'from headline words';
+  $('moodBars').innerHTML = syms.slice(1).map(s => {
+    const m = mood(N.filter(n => sym(n.symbol) === s)) ?? 50;
+    return `<div class="al"><b>${esc(s)}</b><div class="tr"><i style="width:${Math.max(m, 4)}%;background:${m >= 60 ? 'var(--green)' : m >= 40 ? 'var(--yellow)' : 'var(--red)'}"></i></div><span>${m}</span></div>`;
+  }).join('') || '<p class="note">No news yet.</p>';
   $('chips').innerHTML = syms.map(s => `<button aria-pressed="${s === newsFilter}" data-f="${esc(s)}">${esc(s)}</button>`).join('');
-  const L = N.filter(n => newsFilter === 'All' || sym(n.symbol) === newsFilter);
-  $('news').innerHTML = L.map(n => {
-    const u = safeUrl(n.url), d = n.sentiment === 'up' ? 'up' : n.sentiment === 'down' ? 'down' : 'flat';
-    return `<li><span class="tag ${d}">${esc(sym(n.symbol))} ${d === 'up' ? '▲' : d === 'down' ? '▼' : '•'}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : `<b>${esc(n.title)}</b>`}<p>${esc(n.why || '')}</p><div class="meta">${esc(n.source || '')}${n.date ? ' · ' + esc(fmtDate(n.date)) : ''}</div></li>`;
-  }).join('') || '<li class="note">No news yet. On Today, tap Get prices and news.</li>';
+  $('news').innerHTML = N.filter(n => newsFilter === 'All' || sym(n.symbol) === newsFilter).map(n => {
+    const u = safeUrl(n.url), d = tone(n);
+    return `<li><span class="tag ${d}">${esc(sym(n.symbol))} ${d === 'up' ? '▲' : d === 'down' ? '▼' : '•'}</span> ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : `<b>${esc(n.title)}</b>`}${n.why ? `<p>${esc(n.why)}</p>` : ''}<div class="meta">${esc(n.source || '')}${n.date ? ' · ' + esc(fmtDate(n.date)) : ''}</div></li>`;
+  }).join('') || '<li class="note">No news yet. Tap Refresh on Today.</li>';
 }
 
+/* ---------- ask ---------- */
+function claudeUrl(q) {
+  const t = rows().map(r => r.s + ' (' + r.name + ')').join(', ');
+  return 'https://claude.ai/new?q=' + encodeURIComponent(`I hold these stocks: ${t}. ${q || 'What is the latest news on them?'} Search the web for recent facts and explain in plain words; don't tell me to buy or sell.`);
+}
 function renderAsk() {
   const s = rows().map(r => r.s);
-  const Q = [s[0] && `What's the latest on ${s[0]}?`, 'Which of my stocks moved most this week, and why?', s.includes('KZAP') && 'What is happening with uranium prices?', 'What big events this week could move tech stocks?'].filter(Boolean);
+  const Q = [s[0] && `What's the latest on ${s[0]}?`, 'Which of my stocks moved most this week, and why?', s.includes('KZAP') && 'What is happening with uranium prices?', 'What events this week could move tech stocks?'].filter(Boolean);
   $('quick').innerHTML = Q.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  $('claudeLink').href = claudeUrl($('q').value.trim());
   $('connState').textContent = sheet() ? 'connected' : 'not connected';
-  $('connNote').textContent = sheet()
-    ? 'Trades, prices and news come from your Personal Finances sheet. Trades you add or delete here change the Trades tab.'
-    : 'Not connected: trades stay on this device. To use your Trades tab, run setupPortfolioApp in the expense tracker\'s Apps Script and open the link it logs (or paste the key here).';
+  $('connNote').textContent = sheet() ? 'Trades, prices and news come from your Personal Finances sheet. Trades you add or delete here change the Trades tab.' : 'Not connected: trades stay on this device.';
   $('unlinkBtn').hidden = !sheet();
-  $('pairBtn').hidden = $('pairNote').hidden = sheet();
+  $('pairBtn').hidden = $('pairNote').hidden = $('keyField').hidden = $('keyBtn').hidden = sheet();
+}
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  $('q').value = q; $('claudeLink').href = claudeUrl(q);
+  if (!sheet()) { $('answer').textContent = 'Tap "Ask in the Claude app" below.'; return; }
+  $('answer').textContent = 'Searching…'; $('sources').innerHTML = '';
+  try {
+    const j = await api({ action: 'ask', q });
+    $('answer').textContent = j.answer;
+    $('sources').innerHTML = (j.sources || []).filter(s => safeUrl(s.url)).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join('');
+  } catch (e) {
+    $('answer').textContent = /ANTHROPIC_API_KEY/.test(e.message) ? 'Answers here need an API key in the sheet. Tap "Ask in the Claude app" below: your question and tickers are already filled in.' : 'Could not answer: ' + e.message;
+  }
 }
 
 function render() {
@@ -391,74 +550,33 @@ function show(v) {
   render(); window.scrollTo(0, 0);
 }
 
-/* ---------- getting prices and news ---------- */
-function parseJSON(text) {
-  const a = text.indexOf('{'), b = text.lastIndexOf('}');
-  if (a < 0 || b < a) throw new Error('No data in the answer');
-  return JSON.parse(text.slice(a, b + 1));
-}
+/* ---------- refresh ---------- */
 function clean(m) {
   const n = v => (typeof v === 'number' ? v : parseFloat(String(v).replace(/[^\d.\-]/g, '')));
   return {
-    asOf: String(m.asOf || ''), fetched: today(), usdkzt: n(m.usdkzt) > 100 ? n(m.usdkzt) : fx(),
-    brief: String(m.brief || ''), mood: n(m.mood),
+    asOf: String(m.asOf || ''), usdkzt: n(m.usdkzt) > 100 ? n(m.usdkzt) : fx(), brief: String(m.brief || ''), mood: m.mood === null || m.mood === undefined ? null : n(m.mood),
     quotes: (m.quotes || []).map(q => ({ symbol: sym(q.symbol || ''), price: n(q.price), prevClose: n(q.prevClose) })).filter(q => q.symbol && q.price > 0),
-    news: (m.news || []).map(x => ({ symbol: sym(x.symbol || ''), title: String(x.title || ''), source: String(x.source || ''), url: safeUrl(x.url), date: String(x.date || ''), sentiment: String(x.sentiment || ''), why: String(x.why || '') })).filter(x => x.title).slice(0, 30),
+    news: (m.news || []).map(x => ({ symbol: sym(x.symbol || ''), title: String(x.title || ''), source: String(x.source || ''), url: safeUrl(x.url), date: String(x.date || ''), sentiment: String(x.sentiment || ''), why: String(x.why || '') })).filter(x => x.title).slice(0, 40),
     earnings: (m.earnings || []).map(e => ({ symbol: sym(e.symbol || ''), date: String(e.date || '').slice(0, 10), confirmed: !!e.confirmed })).filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date)),
   };
 }
-async function viaClaude(onText) {
-  const sample = typeof claude !== 'undefined' ? await claude.use('sample') : null;
-  if (!sample) throw new Error('Claude is not available here. Open this page in Claude, or add an Apps Script URL under Ask.');
-  const list = rows().map(r => r.market === 'KZ' ? `${r.s} (${r.name}, Kazakhstan Stock Exchange KASE, price in KZT)` : `${r.s} (${r.name}, ${r.ticker.split(':')[0]}, USD)`).join('\n');
-  const prompt = `Today is ${today()}. Use web search to get current market data for these stocks:\n${list}\nAlso SPY and QQQ, and the USD/KZT exchange rate.\n\nReturn ONLY one JSON object, no other text:\n{"asOf":"date and time of the prices, e.g. 15 Dec, close","usdkzt":number,"quotes":[{"symbol":"AMZN","price":number,"prevClose":number}],"news":[{"symbol":"AMZN","title":"headline","source":"publisher","url":"https://...","date":"YYYY-MM-DD","sentiment":"up|down|flat","why":"one plain sentence on why it matters for the stock"}],"earnings":[{"symbol":"AMZN","date":"YYYY-MM-DD","confirmed":true}],"brief":"3 to 4 plain sentences: how these stocks and the market did in the latest session and the main reasons","mood":number}\n\nRules: one quote per symbol including SPY and QQQ; price = latest price or last close, prevClose = the close before that. Up to 2 news items per stock from the last 7 days, real articles only with their real URLs. Next earnings date for each stock if known. mood = 0 to 100, how positive the news is overall (50 neutral). Facts only: no advice to buy, sell or hold.`;
-  const res = await sample(prompt, { webSearch: true, modelTier: 'default', cache: false, onText: ({ text }) => onText(text) });
-  return parseJSON(res.text);
-}
 async function refresh(force = true) {
-  const b = $('refresh'), st = $('status');
-  b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (sheet() ? 'Loading' : 'Searching');
-  st.className = 'status'; st.textContent = 'Claude is looking up ' + rows().length + ' stocks, the S&P 500 and the tenge rate. This takes about a minute.';
+  const b = $('refresh');
+  if (!sheet()) { setStatus('Connect your sheet under Ask to get prices and news.'); return; }
+  b.disabled = true; b.innerHTML = '<span class="spin"></span> Loading';
+  setStatus('Getting prices, news and earnings from your sheet…');
   try {
-    let m;
-    if (sheet()) {
-      st.textContent = 'Getting prices, news and earnings for ' + rows().length + ' stocks from your sheet…';
-      await loadTrades();
-      m = (await api({ action: 'market', refresh: force ? '1' : '0' })).market;
-    } else {
-      m = await viaClaude(t => { st.textContent = t === 'Thinking...' ? 'Searching the web…' : 'Reading results… ' + Math.round(t.length / 1024 * 10) / 10 + ' KB'; });
-    }
-    S.market = clean(m);
-    const R = rows().filter(r => isFinite(r.value)), usd = R.reduce((a, r) => a + r.value, 0);
-    S.history = S.history.filter(h => h.date !== today()).concat([{ date: today(), usd: Math.round(usd * 100) / 100 }]).slice(-400);
-    save(); st.textContent = sheet() ? 'Updated ' + (S.market.asOf || '') + '. Prices from Yahoo and KASE.' : 'Updated. Prices from web search can lag by a few minutes.';
-  } catch (e) {
-    st.className = 'status err';
-    st.textContent = e && e.code === 'key' ? e.message : e && e.code === 'rate_limited' ? 'Too many requests right now. Try again in a few minutes.' : e && e.code === 'not_granted' ? 'Claude access was not allowed for this page.' : 'Could not get prices: ' + (e && e.message || e);
-  }
-  b.disabled = false; b.textContent = S.market ? 'Refresh' : 'Get prices and news';
+    await loadTrades();
+    S.market = clean((await api({ action: 'market', refresh: force ? '1' : '0' })).market);
+    const usd = sum(rows()).v;
+    if (isFinite(usd)) S.history = S.history.filter(h => h.date !== today()).concat([{ date: today(), usd: Math.round(usd * 100) / 100 }]).slice(-400);
+    save(); setStatus('Updated ' + (S.market.asOf || '') + '. Prices from Yahoo and KASE.');
+  } catch (e) { setStatus(e.code === 'key' ? e.message : 'Could not refresh: ' + e.message, true); }
+  b.disabled = false; b.textContent = 'Refresh';
   render();
 }
 
-async function ask(q) {
-  q = q.trim(); if (!q) return;
-  $('q').value = q; $('answer').textContent = 'Searching…'; $('sources').innerHTML = '';
-  try {
-    if (sheet()) {
-      const j = await api({ action: 'ask', q });
-      $('answer').textContent = j.answer;
-      $('sources').innerHTML = (j.sources || []).filter(s => safeUrl(s.url)).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join('');
-      return;
-    }
-    const sample = typeof claude !== 'undefined' ? await claude.use('sample') : null;
-    if (!sample) throw new Error('Claude is not available on this page. Connect your sheet below.');
-    const res = await sample(`Today is ${today()}. I hold these stocks: ${rows().map(r => r.s + ' (' + r.name + ')').join(', ')}. Question: ${q}\n\nAnswer in under 150 words, plain language, with recent facts from the web. Explain what happened and why; do not tell me to buy, sell or hold.`, { webSearch: true, cache: false, onText: ({ text }) => { $('answer').textContent = text; } });
-    $('answer').textContent = res.text;
-    $('sources').innerHTML = (res.sources || []).filter(s => safeUrl(s.url)).slice(0, 6).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join('');
-  } catch (e) { $('answer').textContent = e && e.code === 'rate_limited' ? 'Too many requests. Try again in a few minutes.' : 'Could not answer: ' + (e && e.message || e); }
-}
-
-/* ---------- import / input ---------- */
+/* ---------- input ---------- */
 function num(s) {
   s = String(s || '').replace(/[^\d.,\-]/g, '');
   if (s.includes(',') && s.includes('.')) s = s.replace(/,/g, '');
@@ -466,119 +584,84 @@ function num(s) {
   else s = s.replace(/,/g, '');
   return parseFloat(s);
 }
-function parseDate(s) {
-  s = String(s).trim(); let m;
-  if ((m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/))) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
-  if ((m = s.match(/^(\d{4})-(\d\d)-(\d\d)/))) return m[0];
-  return '';
-}
-function importRows(text) {
-  const out = [];
-  text.split(/\r?\n/).forEach((line, i) => {
-    const c = line.split(line.includes('\t') ? '\t' : /[;,](?=\S)/);
-    if (c.length < 7) return;
-    const date = parseDate(c[0]), shares = num(c[5]), price = num(c[6]);
-    if (!date || !(shares > 0) || !(price >= 0) || !c[2].trim()) return;
-    out.push({ id: 'i' + i + '_' + Date.now().toString(36), date, side: /sell/i.test(c[1]) ? 'Sell' : 'Buy', ticker: c[2].trim().toUpperCase(), name: c[3].trim(), market: /kz/i.test(c[4]) ? 'KZ' : 'US', shares, price });
-  });
-  return out;
-}
 
 /* ---------- events ---------- */
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); });
 $('cUSD').onclick = () => { S.cur = 'USD'; save(); render(); };
-$('cKZT').onclick = () => { if (!fx()) { $('status').textContent = 'Get prices first, so the tenge rate is known.'; return; } S.cur = 'KZT'; save(); render(); };
-$('refresh').onclick = refresh;
+$('cKZT').onclick = () => { if (!fx()) { setStatus('Prices first, so the tenge rate is known.'); return; } S.cur = 'KZT'; save(); render(); };
+$('refresh').onclick = () => refresh(true);
+$('v-today').addEventListener('click', e => {
+  const t = e.target.closest('[data-tm]'), r = e.target.closest('[data-r]');
+  if (t) { trendMode = t.dataset.tm; drawChart(); }
+  if (r) { range = r.dataset.r; drawChart(); }
+});
+$('mkt').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { mkt = b.dataset.m; open = ''; renderStocks(); } });
+$('sMk').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { mkt = b.dataset.go; renderStocks(); } });
+$('holdings').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { open = open === b.dataset.open ? '' : b.dataset.open; renderStocks(); } });
 $('fDate').value = today();
-$('fTicker').addEventListener('input', e => { if (/^KASE:/i.test(e.target.value)) $('fMarket').value = 'KZ'; });
+const syncPriceLbl = () => { $('fPriceLbl').textContent = 'Price per share, ' + ($('fMarket').value === 'KZ' ? '₸' : '$'); };
+$('fMarket').addEventListener('change', syncPriceLbl);
+$('fTicker').addEventListener('input', e => { if (/^KASE:/i.test(e.target.value)) { $('fMarket').value = 'KZ'; syncPriceLbl(); } });
 $('tradeForm').addEventListener('submit', async e => {
   e.preventDefault();
+  const msg = $('tradeMsg'); msg.className = 'status';
   let t = $('fTicker').value.trim().toUpperCase();
-  const shares = num($('fShares').value), price = num($('fPrice').value);
-  if (!t || !(shares > 0) || !(price >= 0)) return;
-  if (!t.includes(':')) t = ($('fMarket').value === 'KZ' ? 'KASE:' : 'NASDAQ:') + t;
+  const shares = num($('fShares').value), price = num($('fPrice').value), market = $('fMarket').value;
+  if (!t || !(shares > 0) || !(price >= 0)) { msg.className = 'status err'; msg.textContent = 'Fill in ticker, shares and price.'; return; }
+  if (!t.includes(':')) { const known = S.trades.find(x => sym(x.ticker) === t); t = known ? known.ticker : (market === 'KZ' ? 'KASE:' : 'NASDAQ:') + t; }
   const known = S.trades.find(x => x.ticker === t);
-  const tr = { date: $('fDate').value || today(), side: $('fSide').value, ticker: t, name: $('fName').value.trim() || (known && known.name) || sym(t), market: $('fMarket').value, shares, price };
-  const btn = e.target.querySelector('button'), msg = $('tradeMsg');
+  const tr = { date: $('fDate').value || today(), side: $('fSide').value, ticker: t, name: $('fName').value.trim() || (known && known.name) || sym(t), market, shares, price };
+  const btn = e.target.querySelector('button.btn');
   if (sheet()) {
-    btn.disabled = true; btn.textContent = 'Saving to your sheet…'; msg.className = 'status'; msg.textContent = '';
-    try { gotTrades(await api(Object.assign({ action: 'addTrade' }, tr))); msg.textContent = 'Saved to the Trades tab. History updates in a minute.'; e.target.reset(); $('fDate').value = today(); }
+    btn.disabled = true; btn.textContent = 'Saving to your sheet…'; msg.textContent = '';
+    try { gotTrades(await api(Object.assign({ action: 'addTrade' }, tr))); msg.textContent = 'Saved to the Trades tab (' + tr.ticker + ').'; e.target.reset(); $('fDate').value = today(); syncPriceLbl(); }
     catch (err) { msg.className = 'status err'; msg.textContent = 'Not saved: ' + err.message; }
     btn.disabled = false; btn.textContent = 'Save trade'; render(); return;
   }
-  S.trades.push(Object.assign({ id: 't' + Date.now().toString(36) }, tr));
-  save(); e.target.reset(); $('fDate').value = today(); render();
+  S.trades.push(Object.assign({ id: 't' + Date.now().toString(36) }, tr)); save(); e.target.reset(); $('fDate').value = today(); render();
 });
 $('trades').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
-  if (b.dataset.armed) {
-    const t = S.trades.find(x => x.id === b.dataset.del); if (!t) return;
-    if (sheet()) {
-      b.disabled = true; b.textContent = 'Deleting…';
-      api({ action: 'deleteTrade', row: t.row, ticker: t.ticker, shares: t.shares })
-        .then(j => { gotTrades(j); render(); })
-        .catch(err => { $('tradeMsg').className = 'status err'; $('tradeMsg').textContent = 'Not deleted: ' + err.message; loadTrades(); });
-      return;
-    }
-    S.trades = S.trades.filter(x => x.id !== t.id); save(); render();
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Delete'; } }, 3000); return; }
+  const t = S.trades.find(x => x.id === b.dataset.del); if (!t) return;
+  if (sheet()) {
+    b.disabled = true; b.textContent = '…';
+    api({ action: 'deleteTrade', row: t.row, ticker: t.ticker, shares: t.shares })
+      .then(j => { gotTrades(j); render(); })
+      .catch(err => { $('tradeMsg').className = 'status err'; $('tradeMsg').textContent = 'Not deleted: ' + err.message; loadTrades(); });
+    return;
   }
-  else { b.dataset.armed = 1; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Delete'; } }, 3000); }
+  S.trades = S.trades.filter(x => x.id !== t.id); save(); render();
 });
-$('importBtn').onclick = () => {
-  const T = importRows($('paste').value);
-  if (!T.length) { $('importMsg').className = 'status err'; $('importMsg').textContent = 'No rows found. Each row needs 7 columns: Date, Buy/Sell, Ticker, Name, Market, Shares, Price.'; return; }
-  S.trades = T; save(); render(); $('paste').value = '';
-  $('importMsg').className = 'status'; $('importMsg').textContent = 'Imported ' + T.length + ' trades.';
-};
-$('copyBtn').onclick = async () => {
-  const txt = S.trades.map(t => [t.date.split('-').reverse().join('.'), t.side, t.ticker, t.name, t.market, t.shares, t.price].join('\t')).join('\n');
-  try { await navigator.clipboard.writeText(txt); $('importMsg').textContent = 'Copied ' + S.trades.length + ' trades. Paste them into the Trades tab.'; }
-  catch (e) { $('paste').value = txt; $('importMsg').textContent = 'Copy was blocked; the trades are in the box above.'; }
-};
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { newsFilter = b.dataset.f; renderNews(); } });
 $('askForm').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); });
+$('q').addEventListener('input', () => { $('claudeLink').href = claudeUrl($('q').value.trim()); });
 $('quick').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) ask(b.dataset.q); });
-$('keyBtn').onclick = async () => {
-  const k = keyOf($('keyIn').value) || keyOf('?k=' + $('keyIn').value.trim());
-  if (!k) { $('connNote').textContent = 'That doesn\'t look like a key. It is 64 letters and digits, from the setupPortfolioApp log.'; return; }
-  S.key = k; S.trades = []; S.market = null; $('keyIn').value = ''; save();
-  if (await loadTrades()) { show('today'); refresh(false); } else render();
-};
 $('pairBtn').onclick = async () => {
   const b = $('pairBtn'); b.disabled = true; b.textContent = 'Connecting…';
   try {
-    const r = await fetch(API + '?action=pair');
-    const j = JSON.parse(await r.text());
+    const j = JSON.parse(await (await fetch(API + '?action=pair')).text());
     if (!j.success || !keyOf(j.key)) throw new Error(j.message || 'No key received');
     S.key = keyOf(j.key); S.trades = []; S.market = null; save();
     if (await loadTrades()) { show('today'); refresh(false); } else render();
   } catch (e) { $('pairNote').textContent = 'Not connected: ' + e.message; }
   b.disabled = false; b.textContent = 'Connect this device';
 };
-$('unlinkBtn').onclick = () => { S.key = ''; S.trades = []; S.totals = null; S.market = null; save(); render(); };
+$('keyBtn').onclick = async () => {
+  const k = keyOf($('keyIn').value) || keyOf('?k=' + $('keyIn').value.trim());
+  if (!k) { $('connNote').textContent = "That doesn't look like a key: it is 64 letters and digits."; return; }
+  S.key = k; S.trades = []; S.market = null; $('keyIn').value = ''; save();
+  if (await loadTrades()) { show('today'); refresh(false); } else render();
+};
+$('unlinkBtn').onclick = () => { S.key = ''; S.trades = []; S.totals = null; S.market = null; S.sheetHist = []; S.perf = []; save(); render(); };
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (['today', 'stocks', 'news', 'ask'].includes(v) && v !== view) show(v); });
-const ro = new ResizeObserver(() => { if (view === 'today') drawSpark(); }); ro.observe($('spark'));
+new ResizeObserver(() => { if (view === 'today') drawChart(); }).observe($('chart'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sheet() && S.u < Date.now() - 10 * 60 * 1000) refresh(false); });
 
 const start = location.hash.slice(1);
 show(['stocks', 'news', 'ask'].includes(start) ? start : 'today');
 if (sheet()) refresh(false);   // the sheet caches prices for 10 minutes, so this is quick
-else if (!S.trades.length) setStatus('No trades yet. Add one under Stocks, or connect your sheet under Ask.');
-
-/* ---------- keep data in Claude's database when available ---------- */
-(async () => {
-  try {
-    if (typeof claude === 'undefined' || sheet()) return;
-    const [d, user] = await Promise.all([claude.use('db'), claude.use('user')]);
-    if (!d || !user) return;
-    const id = await user.id(); if (!id) return;
-    db = d; const ref = db.doc('data/users/' + id + '/state');
-    const snap = await ref.get();
-    if (snap.metadata && snap.metadata.fromCache && !snap.exists) return;
-    docRef = ref;
-    if (snap.exists) { const o = snap.data(); if (o && Array.isArray(o.trades) && (o.u || 0) >= (S.u || 0)) { S = Object.assign({}, S, JSON.parse(JSON.stringify(o))); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} render(); } else save(); }
-    else if (S.u) save();
-  } catch (e) {}
-})();
+else setStatus('Connect your sheet under Ask.');
 }
 </script>
 </body>

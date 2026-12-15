@@ -1312,7 +1312,27 @@ function tradesPayload_() {
   let debts = null;
   try { debts = ss.getRangeByName('DebtsKZT').getValues().reduce(function (a, r) { return a + (Number(r[0]) || 0); }, 0); } catch (err) {}
   return { success: true, trades: trades,
-    totals: { netWorthKZT: val('NetWorthKZT'), cashKZT: val('CashKZT'), debtsKZT: debts, stocksKZT: val('PortfolioValueKZT') } };
+    totals: { netWorthKZT: val('NetWorthKZT'), cashKZT: val('CashKZT'), debtsKZT: debts, stocksKZT: val('PortfolioValueKZT') },
+    history: historyRows_(ss, tz), perf: perfRows_(ss, tz) };
+}
+
+/** Daily [date, invested ₸, portfolio ₸, net worth ₸] from the History tab (last 2 years). */
+function historyRows_(ss, tz) {
+  const sh = ss.getSheetByName('History');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues()
+    .filter(function (r) { return r[0] instanceof Date; })
+    .slice(-730)
+    .map(function (r) { return [Utilities.formatDate(r[0], tz, 'yyyy-MM-dd'), Math.round(+r[1] || 0), Math.round(+r[2] || 0), Math.round(+r[7] || 0)]; });
+}
+
+/** [date, me, S&P, Nasdaq-100] cumulative returns (fractions) from the Performance tab's chart data. */
+function perfRows_(ss, tz) {
+  const sh = ss.getSheetByName('Performance');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 14, sh.getLastRow() - 1, 4).getValues()
+    .filter(function (r) { return r[0] instanceof Date; })
+    .map(function (r) { return [Utilities.formatDate(r[0], tz, 'yyyy-MM-dd'), +r[1] || 0, +r[2] || 0, +r[3] || 0]; });
 }
 
 function addTrade_(p) {
