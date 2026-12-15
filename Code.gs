@@ -1144,6 +1144,7 @@ function orderTabs_() {
 /* ------------------------------------------------------------------ */
 
 function doGet(e) {
+  if (e && e.pathInfo === 'orcb') return openRouterCallback_(e.parameter && e.parameter.code);   // OpenRouter login (connectOpenRouter)
   const p = (e && e.parameter) || {};
   if (p.action) return portfolioApi_(p);   // Portfolio app (portfolio/index.html)
   try {
@@ -1686,4 +1687,48 @@ function coach_(msgs) {
   const r = openRouter_(system, msgs);
   if (!r) throw new Error('The coach needs OPENROUTER_API_KEY in Script Properties (a free key from openrouter.ai).');
   return { answer: r.text, model: r.model.replace(/:free$/, '') };
+}
+
+/**
+ * Connects the coach to OpenRouter without copying a key: run this, open the link it logs, sign in
+ * and approve. OpenRouter sends a one-time code back to this web app, which swaps it for a key and
+ * saves it as OPENROUTER_API_KEY. The link works once, for 10 minutes.
+ */
+function connectOpenRouter() {
+  const bytes = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid();
+  const verifier = bytes.replace(/-/g, '');
+  const challenge = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, verifier)).replace(/=+$/, '');
+  PropertiesService.getScriptProperties().setProperty('OR_PKCE', verifier + '|' + (Date.now() + 10 * 60 * 1000));
+  // This project's web app (same URL as in index.html and portfolio/index.html)
+  const callback = 'https://script.google.com/macros/s/AKfycbzgcjb4IdKOg30fFWrZTJKJ_3ETm_ViA7F_hlC-80jK78E-HjPdm0_2rus67wTgseo/exec/orcb';
+  const url = 'https://openrouter.ai/auth?callback_url=' + encodeURIComponent(callback) +
+    '&code_challenge=' + challenge + '&code_challenge_method=S256';
+  console.log('Open this link within 10 minutes, sign in and approve:\n' + url);
+  return url;
+}
+
+/** OpenRouter redirects here with ?code=… after you approve. */
+function openRouterCallback_(code) {
+  const props = PropertiesService.getScriptProperties();
+  const saved = String(props.getProperty('OR_PKCE') || '').split('|');
+  props.deleteProperty('OR_PKCE');   // one use only
+  let msg;
+  if (!code || !saved[0] || Date.now() > Number(saved[1] || 0)) {
+    msg = 'This link has expired. Run connectOpenRouter in Apps Script again.';
+  } else {
+    const res = UrlFetchApp.fetch('https://openrouter.ai/api/v1/auth/keys', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ code: String(code), code_verifier: saved[0], code_challenge_method: 'S256' }),
+    });
+    const j = res.getResponseCode() === 200 ? JSON.parse(res.getContentText()) : {};
+    if (j.key) {
+      props.setProperty('OPENROUTER_API_KEY', j.key);
+      CacheService.getScriptCache().remove('ormodels');
+      msg = 'Coach connected. Go back to the Portfolio app and ask it something.';
+    } else {
+      console.warn('OpenRouter key exchange ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+      msg = 'OpenRouter did not hand over a key. Run connectOpenRouter again.';
+    }
+  }
+  return HtmlService.createHtmlOutput('<p style="font:20px system-ui;padding:24px">' + msg + '</p>').setTitle('Portfolio coach');
 }
