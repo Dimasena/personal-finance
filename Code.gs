@@ -1171,7 +1171,8 @@ function doGet(e) {
 function doPost(e) {
   const p = Object.assign({}, (e && e.parameter) || {});
   try {
-    if (e && e.postData && /json/.test(e.postData.type || '')) Object.assign(p, JSON.parse(e.postData.contents));
+    const body = e && e.postData ? String(e.postData.contents || '') : '';
+    if (/json/.test((e && e.postData && e.postData.type) || '') || /^\s*\{/.test(body)) Object.assign(p, JSON.parse(body));   // the Portfolio coach posts JSON as text/plain
   } catch (err) {}
   return doGet({ parameter: p });
 }
@@ -1284,6 +1285,7 @@ function portfolioApi_(p) {
       case 'deleteTrade': deleteTrade_(p); return json_(tradesPayload_());
       case 'market': return json_({ success: true, market: market_(p.refresh === '1') });
       case 'ask': return json_(Object.assign({ success: true }, askClaude_(String(p.q || '').slice(0, 500))));
+      case 'coach': return json_(Object.assign({ success: true }, coach_(typeof p.msgs === 'string' ? JSON.parse(p.msgs) : p.msgs)));
       default: throw new Error('Unknown action: ' + p.action);
     }
   } catch (err) {
@@ -1559,4 +1561,129 @@ function askClaude_(q) {
     }
   });
   return { answer: text.join('').trim(), sources: sources };
+}
+
+/* ---------- Coach on the Ask tab: free models through OpenRouter ---------- */
+// Needs OPENROUTER_API_KEY in Script Properties (free account at openrouter.ai → Keys → Create key).
+// If ANTHROPIC_API_KEY is set as well, Claude answers instead.
+
+const OR_PREFER = ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
+
+/** Free text models to try, best first; the list is checked against OpenRouter every 6 hours. */
+function freeModels_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('ormodels');
+  if (hit) return JSON.parse(hit);
+  let ids = [];
+  try {
+    const d = JSON.parse(UrlFetchApp.fetch('https://openrouter.ai/api/v1/models', { muteHttpExceptions: true }).getContentText()).data || [];
+    const free = d.filter(function (m) {
+      const p = m.pricing || {}, out = (m.architecture && m.architecture.output_modalities) || ['text'];
+      return Number(p.prompt) === 0 && Number(p.completion) === 0 && out.join() === 'text' && (m.context_length || 0) >= 32000;
+    }).map(function (m) { return m.id; });
+    ids = OR_PREFER.filter(function (id) { return free.indexOf(id) >= 0; });
+  } catch (err) { console.warn('OpenRouter models: ' + err); }
+  ids.push('openrouter/free');   // OpenRouter's own router over whatever free models are up
+  cache.put('ormodels', JSON.stringify(ids), 21600);
+  return ids;
+}
+
+/** One chat call, trying the next free model when one is busy or rate-limited. */
+function openRouter_(system, messages) {
+  const key = PropertiesService.getScriptProperties().getProperty('OPENROUTER_API_KEY');
+  if (!key) return null;
+  const models = freeModels_();
+  let last = '';
+  for (let i = 0; i < models.length && i < 4; i++) {
+    const res = UrlFetchApp.fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + key, 'X-Title': 'Portfolio coach' },
+      payload: JSON.stringify({ model: models[i], max_tokens: 1200, messages: [{ role: 'system', content: system }].concat(messages) }),
+    });
+    const code = res.getResponseCode();
+    if (code === 200) {
+      const j = JSON.parse(res.getContentText());
+      const msg = j.choices && j.choices[0] && j.choices[0].message;
+      const text = String((msg && msg.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (text) return { text: text, model: j.model || models[i] };
+      last = 'empty answer';
+    } else {
+      last = code + ' ' + res.getContentText().slice(0, 160);
+      if (code === 401) throw new Error('OpenRouter rejected the key. Check OPENROUTER_API_KEY in Script Properties.');
+    }
+    console.warn('OpenRouter ' + models[i] + ': ' + last);
+  }
+  throw new Error(/429/.test(last) ? 'The free models hit their daily limit. Try again later.' : 'The free models are busy right now. Try again in a minute.');
+}
+
+/** Everything the coach knows: holdings with weights, concentration, results, news and dates. */
+function coachContext_() {
+  const m = market_(false), fx = m.usdkzt || 0;
+  const px = {};
+  m.quotes.forEach(function (q) { px[q.symbol] = q; });
+  const rows = holdings_().filter(function (h) { return h.shares > 1e-9; }).map(function (h) {
+    const s = h.ticker.replace(/^[A-Z]+:/, ''), q = px[s];
+    const price = q && q.price > 0 ? q.price : h.cost / h.shares, prev = q && q.prevClose > 0 ? q.prevClose : price;
+    const usd = function (v) { return h.market === 'KZ' ? (fx ? v / fx : 0) : v; };
+    return { s: s, name: h.name, market: h.market, value: usd(price * h.shares), cost: usd(h.cost), realized: usd(h.realized),
+      day: (price / prev - 1) * 100, pl: h.cost ? (price * h.shares / h.cost - 1) * 100 : 0 };
+  }).sort(function (a, b) { return b.value - a.value; });
+  const total = rows.reduce(function (a, r) { return a + r.value; }, 0) || 1;
+  const cost = rows.reduce(function (a, r) { return a + r.cost; }, 0);
+  const w = rows.map(function (r) { return r.value / total; });
+  const hhi = w.reduce(function (a, x) { return a + x * x; }, 0);
+  const f = function (x, d) { return (x >= 0 ? '+' : '') + x.toFixed(d === undefined ? 1 : d); };
+  const usd = function (x) { return '$' + Math.round(x).toLocaleString('en-US'); };
+  const p = tradesPayload_(), t = p.totals || {}, perf = p.perf || [], last = perf[perf.length - 1];
+  const spy = px.SPY;
+  const lines = [
+    'Date: ' + Utilities.formatDate(new Date(), 'Asia/Almaty', 'yyyy-MM-dd') + '. Prices as of ' + m.asOf + '. USD/KZT ' + (fx ? fx.toFixed(1) : 'unknown') + '.',
+    'Stocks worth ' + usd(total) + ', money put in ' + usd(cost) + ' (' + f((total / (cost || 1) - 1) * 100) + '%). ' +
+      (t.netWorthKZT ? 'Net worth with cash and debts ' + Math.round(t.netWorthKZT).toLocaleString('ru-RU') + ' KZT' +
+        (t.cashKZT !== null && t.cashKZT !== undefined ? ', cash ' + Math.round(t.cashKZT).toLocaleString('ru-RU') + ' KZT' : '') + '.' : ''),
+    'Holdings (value, share of stocks, profit since bought, today):',
+  ].concat(rows.map(function (r, i) {
+    return '- ' + r.s + ' (' + r.name + ', ' + (r.market === 'KZ' ? 'KASE' : 'US') + '): ' + usd(r.value) + ', ' + (w[i] * 100).toFixed(1) + '%, ' +
+      f(r.pl) + '%, today ' + f(r.day, 2) + '%' + (Math.abs(r.realized) > 1 ? ', profit from past sales ' + usd(r.realized) : '');
+  })).concat([
+    'Concentration: biggest ' + (w[0] ? (w[0] * 100).toFixed(0) : 0) + '%, top 3 ' + (w.slice(0, 3).reduce(function (a, x) { return a + x; }, 0) * 100).toFixed(0) +
+      '%, effectively ' + (hhi ? (1 / hhi).toFixed(1) : 0) + ' equal-sized stocks out of ' + rows.length + '. KASE share ' +
+      (rows.filter(function (r) { return r.market === 'KZ'; }).reduce(function (a, r) { return a + r.value; }, 0) / total * 100).toFixed(0) + '%.',
+    last ? 'Time-weighted return since ' + perf[0][0] + ': me ' + f(last[1] * 100) + '%, S&P 500 ' + f(last[2] * 100) + '%, Nasdaq-100 ' + f(last[3] * 100) + '%.' : '',
+    spy ? 'S&P 500 today ' + f((spy.price / spy.prevClose - 1) * 100, 2) + '%.' : '',
+    'Upcoming earnings: ' + (m.earnings.map(function (e) { return e.symbol + ' ' + e.date + (e.confirmed ? '' : ' (expected)'); }).join(', ') || 'none known') + '.',
+    'Recent headlines:',
+  ]).concat(m.news.slice(0, 14).map(function (n) { return '- [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + n.date + ')'; }));
+  return lines.filter(String).join('\n');
+}
+
+const COACH_SYSTEM =
+  'You are the investing coach inside the user\'s personal portfolio app. The user is a private investor in Kazakhstan ' +
+  'who holds US stocks and stocks on the Kazakhstan Stock Exchange (KASE). Below is their live portfolio data.\n\n' +
+  'How you coach:\n' +
+  '- Be direct and warm, like a good coach: short answers (under 150 words unless asked for more), plain words, no jargon without a one-line explanation.\n' +
+  '- Always ground what you say in their numbers: name the stocks, weights and returns.\n' +
+  '- Point out risks they may not see: concentration in one stock or theme, currency (tenge vs dollar), upcoming earnings, how they compare with the S&P 500.\n' +
+  '- Help them think, not obey: explain trade-offs, give rules of thumb (position size, diversification, rebalancing), and end with one useful question or next step when it fits.\n' +
+  '- Do not tell them to buy or sell a specific stock and do not predict prices. If asked, lay out what to weigh instead.\n' +
+  '- You cannot browse the web: for news use only the headlines below and say when you do not know.\n' +
+  '- Reply in the language the user writes in (Russian, Kazakh or English). Plain text, short paragraphs or dashes, no tables.\n\n' +
+  'Portfolio data:\n';
+
+/** Coach chat. msgs = [{role:'user'|'assistant', content}], the last one from the user. */
+function coach_(msgs) {
+  msgs = (Array.isArray(msgs) ? msgs : []).filter(function (x) { return x && (x.role === 'user' || x.role === 'assistant') && x.content; })
+    .slice(-10).map(function (x) { return { role: x.role, content: String(x.content).slice(0, 2000) }; });
+  if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new Error('Empty question');
+  while (msgs[0].role !== 'user') msgs.shift();
+  const system = COACH_SYSTEM + coachContext_();
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ANTHROPIC_API_KEY')) {
+    const data = claude_({ max_tokens: 4000, output_config: { effort: 'low' }, system: system, messages: msgs });
+    const b = data && data.stop_reason === 'end_turn' && (data.content || []).find(function (x) { return x.type === 'text'; });
+    if (b) return { answer: b.text.trim(), model: 'Claude' };
+  }
+  const r = openRouter_(system, msgs);
+  if (!r) throw new Error('The coach needs OPENROUTER_API_KEY in Script Properties (a free key from openrouter.ai).');
+  return { answer: r.text, model: r.model.replace(/:free$/, '') };
 }

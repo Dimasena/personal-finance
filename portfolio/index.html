@@ -106,7 +106,17 @@ a{color:var(--blue)}
 .note{font-size:13px;color:var(--mute)}
 .ask{display:flex;gap:8px}.ask input{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 12px;font-size:16px}
 .ask .btn{flex:none}
-.answer{white-space:pre-wrap;font-size:15px;margin:12px 0 0}
+.chat{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.msg{max-width:88%;padding:10px 14px;border-radius:16px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:6px}
+.msg.assistant{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg small{display:block;color:var(--mute);font-size:11px;margin-top:4px}
+.msg.err{color:var(--red)}
+.coach-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.coach-top .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--green),var(--blue));display:flex;align-items:center;justify-content:center;font-weight:700;color:#000;flex:none}
+.coach-top b{display:block}.coach-top small{color:var(--mute);font-size:13px}
+.coach-top button{margin-left:auto;color:var(--mute);font-size:13px;min-height:36px;padding:0 10px}
+.ask textarea{flex:1;min-height:48px;max-height:140px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:12px;font:inherit;font-size:16px;color:inherit;resize:none}
 .src{font-size:13px;margin-top:8px;display:flex;flex-direction:column;gap:2px}
 nav{position:fixed;left:0;right:0;bottom:0;background:rgba(6,9,12,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav button{min-height:52px;border-radius:12px;color:var(--mute);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
@@ -149,7 +159,8 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
       <div class="chips" id="ranges" style="margin:10px 0 0"></div>
     </div>
     <div class="card">
-      <h2><span>Where the money is</span><small id="spread"></small></h2>
+      <h2><span>Where the money is</span><small>blue US · yellow KASE</small></h2>
+      <div class="rings" id="divRings" style="margin:4px 0 18px"></div>
       <div class="alloc" id="alloc"></div>
     </div>
     <div class="card">
@@ -209,13 +220,12 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
   <!-- ASK -->
   <section class="view" id="v-ask" hidden>
     <div class="card">
-      <h2>Ask about your stocks</h2>
-      <form class="ask" id="askForm"><input id="q" placeholder="Why did Nebius move this week?" aria-label="Question"><button class="btn">Ask</button></form>
-      <div class="chips" id="quick" style="margin-top:12px"></div>
-      <div class="answer" id="answer"></div>
-      <div class="src" id="sources"></div>
-      <div class="row"><a class="btn alt" id="claudeLink" href="https://claude.ai/new" target="_blank" rel="noopener">Ask in the Claude app</a></div>
-      <p class="note">Only your tickers and the question are sent, not your amounts.</p>
+      <div class="coach-top"><div class="av" aria-hidden="true">C</div><div><b>Coach</b><small id="coachSub">Knows your holdings, results and news</small></div><button id="clearChat">Clear</button></div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="chips" id="quick"></div>
+      <form class="ask" id="askForm"><textarea id="q" rows="1" placeholder="Ask your coach…" aria-label="Message to the coach"></textarea><button class="btn">Send</button></form>
+      <p class="note">Runs on free AI models through your sheet. They see your holdings and results, not your name. Not financial advice.</p>
+      <div class="row" style="margin-top:4px"><a class="btn alt" id="claudeLink" href="https://claude.ai/new" target="_blank" rel="noopener">Ask in the Claude app instead</a></div>
     </div>
     <div class="card">
       <h2><span>Your sheet</span><small id="connState"></small></h2>
@@ -248,7 +258,7 @@ const KEY = 'portfolio.v1';
 const API = 'https://script.google.com/macros/s/AKfycbzgcjb4IdKOg30fFWrZTJKJ_3ETm_ViA7F_hlC-80jK78E-HjPdm0_2rus67wTgseo/exec';
 const COL = { US: 'var(--blue)', KZ: 'var(--yellow)' };
 
-let S = { trades: [], market: null, history: [], cur: 'USD', key: '', totals: null, sheetHist: [], perf: [], u: 0 };
+let S = { chat: [], trades: [], market: null, history: [], cur: 'USD', key: '', totals: null, sheetHist: [], perf: [], u: 0 };
 try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && Array.isArray(o.trades)) S = Object.assign(S, o); } catch (e) {}
 let view = 'today', newsFilter = 'All', mkt = 'all', open = '', trendMode = 'value', range = '3M';
 
@@ -372,8 +382,14 @@ function renderToday() {
 
   const ok = R.filter(r => isFinite(r.value));
   $('alloc').innerHTML = ok.map(r => { const p = r.value / (T.v || 1) * 100; return `<div class="al"><b>${esc(r.s)}</b><div class="tr"><i style="width:${p.toFixed(1)}%;background:${COL[r.market]}"></i></div><span>${p.toFixed(0)}%</span></div>`; }).join('') || '<p class="note">No holdings yet.</p>';
-  const w = ok.map(r => r.value / (T.v || 1)), n = w.length, hhi = w.reduce((a, x) => a + x * x, 0);
-  $('spread').textContent = n > 1 ? 'spread ' + Math.round((1 - hhi) / (1 - 1 / n) * 100) + '/100 · blue US, yellow KASE' : '';
+  // Concentration and diversity: biggest position, top 3, and how many equal-sized stocks it behaves like
+  const w = ok.map(r => r.value / (T.v || 1)), hhi = w.reduce((a, x) => a + x * x, 0), effN = hhi ? 1 / hhi : 0;
+  const top1 = (w[0] || 0) * 100, top3 = w.slice(0, 3).reduce((a, x) => a + x, 0) * 100, div = Math.min(100, Math.round(effN / 10 * 100));
+  const lvl = (v, warn, bad) => v >= bad ? 'var(--red)' : v >= warn ? 'var(--yellow)' : 'var(--green)';
+  $('divRings').innerHTML = ok.length ?
+    ring(top1 / 100, lvl(top1, 15, 25), top1.toFixed(0) + '%', 'Biggest', ok[0].s + (top1 >= 25 ? ' · heavy' : '')) +
+    ring(top3 / 100, lvl(top3, 45, 60), top3.toFixed(0) + '%', 'Top 3', top3 >= 60 ? 'concentrated' : top3 >= 45 ? 'fairly focused' : 'spread out') +
+    ring(div / 100, div >= 70 ? 'var(--green)' : div >= 40 ? 'var(--yellow)' : 'var(--red)', div, 'Diversity', 'like ' + effN.toFixed(1) + ' equal stocks') : '';
 
   const held = new Set(R.map(r => r.s));
   const ev = ((S.market && S.market.earnings) || []).filter(e => held.has(sym(e.symbol)) && e.date >= today()).sort((a, b) => a.date < b.date ? -1 : 1);
@@ -509,33 +525,46 @@ function renderNews() {
   }).join('') || '<li class="note">No news yet. Tap Refresh on Today.</li>';
 }
 
-/* ---------- ask ---------- */
+/* ---------- coach ---------- */
 function claudeUrl(q) {
   const t = rows().map(r => r.s + ' (' + r.name + ')').join(', ');
   return 'https://claude.ai/new?q=' + encodeURIComponent(`I hold these stocks: ${t}. ${q || 'What is the latest news on them?'} Search the web for recent facts and explain in plain words; don't tell me to buy or sell.`);
 }
+let busy = false;
+function renderChat() {
+  const C = S.chat || [];
+  $('chat').innerHTML = C.map(m => `<div class="msg ${m.role}${m.err ? ' err' : ''}">${esc(m.content)}${m.model ? `<small>${esc(m.model)}</small>` : ''}</div>`).join('') +
+    (busy ? '<div class="msg assistant"><span class="spin" style="display:inline-block;vertical-align:middle"></span> Thinking…</div>' : '') ||
+    '<div class="msg assistant">Hi! I can see your stocks, how they did and the latest headlines. Ask me anything: how risky your mix is, why something moved, what to watch this week.</div>';
+  $('clearChat').hidden = !C.length;
+}
 function renderAsk() {
   const s = rows().map(r => r.s);
-  const Q = [s[0] && `What's the latest on ${s[0]}?`, 'Which of my stocks moved most this week, and why?', s.includes('KZAP') && 'What is happening with uranium prices?', 'What events this week could move tech stocks?'].filter(Boolean);
+  const Q = ['How concentrated is my portfolio?', 'What should I watch this week?', 'Am I beating the S&P 500?', s[0] && `What's going on with ${s[0]}?`, 'Как снизить риск в моём портфеле?'].filter(Boolean);
   $('quick').innerHTML = Q.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  $('quick').hidden = (S.chat || []).length > 2;
   $('claudeLink').href = claudeUrl($('q').value.trim());
+  renderChat();
   $('connState').textContent = sheet() ? 'connected' : 'not connected';
   $('connNote').textContent = sheet() ? 'Trades, prices and news come from your Personal Finances sheet. Trades you add or delete here change the Trades tab.' : 'Not connected: trades stay on this device.';
   $('unlinkBtn').hidden = !sheet();
   $('pairBtn').hidden = $('pairNote').hidden = $('keyField').hidden = $('keyBtn').hidden = sheet();
 }
 async function ask(q) {
-  q = q.trim(); if (!q) return;
-  $('q').value = q; $('claudeLink').href = claudeUrl(q);
-  if (!sheet()) { $('answer').textContent = 'Tap "Ask in the Claude app" below.'; return; }
-  $('answer').textContent = 'Searching…'; $('sources').innerHTML = '';
+  q = q.trim(); if (!q || busy) return;
+  if (!sheet()) { $('connNote').textContent = 'Connect your sheet first (below).'; return; }
+  S.chat = (S.chat || []).filter(m => !m.err).concat([{ role: 'user', content: q }]).slice(-30);
+  $('q').value = ''; $('q').style.height = ''; busy = true; save(); renderAsk();
+  $('chat').lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' });
   try {
-    const j = await api({ action: 'ask', q });
-    $('answer').textContent = j.answer;
-    $('sources').innerHTML = (j.sources || []).filter(s => safeUrl(s.url)).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join('');
-  } catch (e) {
-    $('answer').textContent = /ANTHROPIC_API_KEY/.test(e.message) ? 'Answers here need an API key in the sheet. Tap "Ask in the Claude app" below: your question and tickers are already filled in.' : 'Could not answer: ' + e.message;
-  }
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'coach', key: S.key, msgs: S.chat.slice(-10).map(m => ({ role: m.role, content: m.content })) }) });
+    const j = JSON.parse(await r.text());
+    if (!j.success) throw new Error(j.message || 'No answer');
+    S.chat.push({ role: 'assistant', content: j.answer, model: j.model || '' });
+  } catch (e) { S.chat.push({ role: 'assistant', content: e.message, err: true }); }
+  busy = false; save(); renderAsk();
+  const last = $('chat').lastElementChild; if (last) last.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 function render() {
@@ -635,7 +664,9 @@ $('trades').addEventListener('click', e => {
 });
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { newsFilter = b.dataset.f; renderNews(); } });
 $('askForm').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); });
-$('q').addEventListener('input', () => { $('claudeLink').href = claudeUrl($('q').value.trim()); });
+$('q').addEventListener('input', () => { const t = $('q'); t.style.height = ''; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; $('claudeLink').href = claudeUrl(t.value.trim()); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); ask($('q').value); } });
+$('clearChat').onclick = () => { S.chat = []; save(); renderAsk(); };
 $('quick').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) ask(b.dataset.q); });
 $('pairBtn').onclick = async () => {
   const b = $('pairBtn'); b.disabled = true; b.textContent = 'Connecting…';
@@ -653,7 +684,7 @@ $('keyBtn').onclick = async () => {
   S.key = k; S.trades = []; S.market = null; $('keyIn').value = ''; save();
   if (await loadTrades()) { show('today'); refresh(false); } else render();
 };
-$('unlinkBtn').onclick = () => { S.key = ''; S.trades = []; S.totals = null; S.market = null; S.sheetHist = []; S.perf = []; save(); render(); };
+$('unlinkBtn').onclick = () => { S.chat = []; S.key = ''; S.trades = []; S.totals = null; S.market = null; S.sheetHist = []; S.perf = []; save(); render(); };
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (['today', 'stocks', 'news', 'ask'].includes(v) && v !== view) show(v); });
 new ResizeObserver(() => { if (view === 'today') drawChart(); }).observe($('chart'));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && sheet() && S.u < Date.now() - 10 * 60 * 1000) refresh(false); });

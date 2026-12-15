@@ -20,3 +20,13 @@ Website / iPhone → Google Apps Script → Google Sheet "Personal Finances".
 - After changing `Code.gs`: Deploy → Manage deployments → ✏️ → Version: New version → Deploy (URL stays the same).
 - **Portfolio app** (`portfolio/`, https://dimasena.github.io/expense-tracker/portfolio/): your holdings, today's change, net worth, allocation, news with ▲/▼ tags, earnings dates and an Ask box, in the same dark style as Daily Score. It reads and writes the **Trades** tab: adding or deleting a trade in the app changes the tab, and Portfolio/History rebuild as if you had edited it by hand. Prices from Yahoo and KASE, news from Google News, cached 10 minutes. Brief, news tags and Ask use Claude when `ANTHROPIC_API_KEY` is set.
   - Setup: after deploying the new version, run `setupPortfolioApp` once in the Apps Script editor. It makes a private key and logs a link (`…/portfolio/?k=…`). Open that link in Safari on the iPhone → Share → **Add to Home Screen**. Keep the link private: it can read and change your trades. `resetPortfolioKey` makes a new one and turns the old link off. To connect a phone without typing the key: run `allowNewDevice`, then within 5 minutes tap Portfolio → Ask → **Connect this device** (one device per run).
+
+### Portfolio coach (Ask tab)
+
+The coach answers with free AI models through OpenRouter. One-time setup:
+
+1. Sign in at https://openrouter.ai and create a key under **Keys** (free, no card needed).
+2. In Apps Script: **Project Settings → Script Properties → Add**: `OPENROUTER_API_KEY` = your key.
+
+Free models allow about 50 messages a day (1000 a day once the account has $10 of credit).
+If `ANTHROPIC_API_KEY` is also set, Claude answers instead.
