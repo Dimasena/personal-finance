@@ -191,7 +191,9 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
       <h2>Your sheet <small id="connState"></small></h2>
       <p class="note" id="connNote"></p>
       <label class="field"><span>Key from setupPortfolioApp</span><input id="keyIn" type="password" autocomplete="off" placeholder="Paste the key or the whole link"></label>
-      <div class="row"><button class="btn alt" id="keyBtn">Connect</button><button class="btn alt" id="unlinkBtn">Disconnect</button></div>
+      <div class="row"><button class="btn" id="pairBtn">Connect this device</button></div>
+      <p class="note" id="pairNote">Run allowNewDevice in the expense tracker's Apps Script, then tap this within 5 minutes. Or paste the key:</p>
+      <div class="row"><button class="btn alt" id="keyBtn">Connect with key</button><button class="btn alt" id="unlinkBtn">Disconnect</button></div>
     </div>
   </section>
 </main>
@@ -374,6 +376,7 @@ function renderAsk() {
     ? 'Trades, prices and news come from your Personal Finances sheet. Trades you add or delete here change the Trades tab.'
     : 'Not connected: trades stay on this device. To use your Trades tab, run setupPortfolioApp in the expense tracker\'s Apps Script and open the link it logs (or paste the key here).';
   $('unlinkBtn').hidden = !sheet();
+  $('pairBtn').hidden = $('pairNote').hidden = sheet();
 }
 
 function render() {
@@ -540,6 +543,17 @@ $('keyBtn').onclick = async () => {
   if (!k) { $('connNote').textContent = 'That doesn\'t look like a key. It is 64 letters and digits, from the setupPortfolioApp log.'; return; }
   S.key = k; S.trades = []; S.market = null; $('keyIn').value = ''; save();
   if (await loadTrades()) { show('today'); refresh(false); } else render();
+};
+$('pairBtn').onclick = async () => {
+  const b = $('pairBtn'); b.disabled = true; b.textContent = 'Connecting…';
+  try {
+    const r = await fetch(API + '?action=pair');
+    const j = JSON.parse(await r.text());
+    if (!j.success || !keyOf(j.key)) throw new Error(j.message || 'No key received');
+    S.key = keyOf(j.key); S.trades = []; S.market = null; save();
+    if (await loadTrades()) { show('today'); refresh(false); } else render();
+  } catch (e) { $('pairNote').textContent = 'Not connected: ' + e.message; }
+  b.disabled = false; b.textContent = 'Connect this device';
 };
 $('unlinkBtn').onclick = () => { S.key = ''; S.trades = []; S.totals = null; S.market = null; save(); render(); };
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (['today', 'stocks', 'news', 'ask'].includes(v) && v !== view) show(v); });

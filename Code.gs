@@ -1227,6 +1227,7 @@ function json_(obj) {
 //   ?action=deleteTrade&row&ticker&shares
 //   ?action=market[&refresh=1]         → prices, ₸ rate, news, earnings, Claude's brief (cached 10 min)
 //   ?action=ask&q=...                  → Claude answers with web search (needs ANTHROPIC_API_KEY)
+//   ?action=pair (no key)              → hands out the key once, only within 5 min of allowNewDevice()
 
 const PORTFOLIO_APP_URL = 'https://dimasena.github.io/expense-tracker/portfolio/';
 
@@ -1242,6 +1243,16 @@ function setupPortfolioApp() {
     PORTFOLIO_APP_URL + '?k=' + key + '\nKeep it private: it lets anyone read and change your trades.');
 }
 
+/**
+ * Connect a phone without typing the key: run this, then within 5 minutes open Portfolio →
+ * Ask → "Connect this device". The first app to ask gets the key; the window then closes.
+ */
+function allowNewDevice() {
+  setupPortfolioApp();
+  PropertiesService.getScriptProperties().setProperty('PORTFOLIO_PAIR_UNTIL', String(Date.now() + 5 * 60 * 1000));
+  console.log('Pairing is open for 5 minutes: on the phone tap Portfolio → Ask → Connect this device.');
+}
+
 /** Makes a new key; the old link stops working. */
 function resetPortfolioKey() {
   PropertiesService.getScriptProperties().deleteProperty('PORTFOLIO_KEY');
@@ -1249,7 +1260,22 @@ function resetPortfolioKey() {
 }
 
 function portfolioApi_(p) {
-  const key = PropertiesService.getScriptProperties().getProperty('PORTFOLIO_KEY');
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('PORTFOLIO_KEY');
+  if (p.action === 'pair') {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const until = Number(props.getProperty('PORTFOLIO_PAIR_UNTIL') || 0);
+      if (!key || Date.now() > until) {
+        return json_({ success: false, code: 'pair', message: 'Pairing is closed. Run allowNewDevice in Apps Script, then tap Connect within 5 minutes.' });
+      }
+      props.deleteProperty('PORTFOLIO_PAIR_UNTIL'); // one device per window
+      return json_({ success: true, key: key });
+    } finally {
+      lock.releaseLock();
+    }
+  }
   if (!key || p.key !== key) return json_({ success: false, code: 'key', message: 'Wrong key. Run setupPortfolioApp in Apps Script and open the link it logs.' });
   try {
     switch (p.action) {
