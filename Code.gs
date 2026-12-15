@@ -10,6 +10,7 @@
  * Change a category in the sheet and the script remembers it for that merchant.
  *
  * Tabs: month tabs (leftmost = current) · Portfolio · Performance · Trades · Debts · History · Rules
+ * Also serves the Portfolio app (portfolio/index.html): run setupPortfolioApp() once.
  * Run setupAll() once after pasting the script.
  */
 
@@ -1144,6 +1145,7 @@ function orderTabs_() {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.action) return portfolioApi_(p);   // Portfolio app (portfolio/index.html)
   try {
     if (SECRET && p.key !== SECRET) throw new Error('Wrong key');
     const type = /^income$/i.test(p.type || '') ? 'Income' : 'Expense';
@@ -1211,4 +1213,304 @@ function parseAmount_(s) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ------------------------------------------------------------------ */
+/* Portfolio app API (portfolio/index.html)                           */
+/* ------------------------------------------------------------------ */
+//
+// The Portfolio app reads and writes the Trades tab through this script.
+// Every request needs the private key made by setupPortfolioApp (Script Property PORTFOLIO_KEY),
+// so nobody else who finds the web app URL can see or change your trades.
+//   ?action=trades                     → trades + net worth
+//   ?action=addTrade&date&side&ticker&name&market&shares&price
+//   ?action=deleteTrade&row&ticker&shares
+//   ?action=market[&refresh=1]         → prices, ₸ rate, news, earnings, Claude's brief (cached 10 min)
+//   ?action=ask&q=...                  → Claude answers with web search (needs ANTHROPIC_API_KEY)
+
+const PORTFOLIO_APP_URL = 'https://dimasena.github.io/expense-tracker/portfolio/';
+
+/** Run once from the editor (Run → setupPortfolioApp). Logs the link to open on your phone. */
+function setupPortfolioApp() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('PORTFOLIO_KEY');
+  if (!key) {
+    key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    props.setProperty('PORTFOLIO_KEY', key);
+  }
+  console.log('Open this link in Safari on your iPhone, then Share → Add to Home Screen:\n' +
+    PORTFOLIO_APP_URL + '?k=' + key + '\nKeep it private: it lets anyone read and change your trades.');
+}
+
+/** Makes a new key; the old link stops working. */
+function resetPortfolioKey() {
+  PropertiesService.getScriptProperties().deleteProperty('PORTFOLIO_KEY');
+  setupPortfolioApp();
+}
+
+function portfolioApi_(p) {
+  const key = PropertiesService.getScriptProperties().getProperty('PORTFOLIO_KEY');
+  if (!key || p.key !== key) return json_({ success: false, code: 'key', message: 'Wrong key. Run setupPortfolioApp in Apps Script and open the link it logs.' });
+  try {
+    switch (p.action) {
+      case 'trades': return json_(tradesPayload_());
+      case 'addTrade': addTrade_(p); return json_(tradesPayload_());
+      case 'deleteTrade': deleteTrade_(p); return json_(tradesPayload_());
+      case 'market': return json_({ success: true, market: market_(p.refresh === '1') });
+      case 'ask': return json_(Object.assign({ success: true }, askClaude_(String(p.q || '').slice(0, 500))));
+      default: throw new Error('Unknown action: ' + p.action);
+    }
+  } catch (err) {
+    return json_({ success: false, message: err.message });
+  }
+}
+
+function tradesPayload_() {
+  const ss = book_();
+  const sh = ss.getSheetByName('Trades');
+  const tz = ss.getSpreadsheetTimeZone();
+  const trades = [];
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r, i) {
+      const ticker = String(r[2]).trim().toUpperCase();
+      if (!ticker || !(Number(r[5]) > 0)) return;
+      trades.push({
+        row: i + 2,
+        date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]),
+        side: /sell/i.test(r[1]) ? 'Sell' : 'Buy', ticker: ticker, name: String(r[3] || ''),
+        market: String(r[4]).toUpperCase() === 'KZ' ? 'KZ' : 'US', shares: Number(r[5]), price: Number(r[6]),
+      });
+    });
+  }
+  const val = function (name) { try { return Number(ss.getRangeByName(name).getValue()) || 0; } catch (err) { return null; } };
+  let debts = null;
+  try { debts = ss.getRangeByName('DebtsKZT').getValues().reduce(function (a, r) { return a + (Number(r[0]) || 0); }, 0); } catch (err) {}
+  return { success: true, trades: trades,
+    totals: { netWorthKZT: val('NetWorthKZT'), cashKZT: val('CashKZT'), debtsKZT: debts, stocksKZT: val('PortfolioValueKZT') } };
+}
+
+function addTrade_(p) {
+  const ticker = String(p.ticker || '').trim().toUpperCase();
+  const shares = parseAmount_(p.shares), price = parseAmount_(p.price);
+  const m = String(p.date || '').match(/^(\d{4})-(\d\d)-(\d\d)$/);
+  if (!/^[A-Z]+:[A-Z0-9.\-]+$/.test(ticker)) throw new Error('Ticker should look like NASDAQ:AMZN or KASE:KZAP');
+  if (!(shares > 0) || !(price >= 0)) throw new Error('Shares and price must be positive numbers');
+  if (!m) throw new Error('Bad date');
+  const market = /^KZ$/i.test(p.market) || /^KASE:/.test(ticker) ? 'KZ' : 'US';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = book_().getSheetByName('Trades') || (buildTrades_(), book_().getSheetByName('Trades'));
+    const col = sh.getRange('C2:C1000').getValues();
+    let row = 2;
+    for (let i = col.length - 1; i >= 0; i--) if (String(col[i][0]).trim()) { row = i + 3; break; }
+    sh.getRange(row, 1, 1, 7).setValues([[new Date(+m[1], +m[2] - 1, +m[3]),
+      /sell/i.test(p.side) ? 'Sell' : 'Buy', ticker, String(p.name || ticker.split(':')[1]).slice(0, 60), market, shares, price]]);
+  } finally {
+    lock.releaseLock();
+  }
+  afterTradesChange_();
+}
+
+function deleteTrade_(p) {
+  const row = Number(p.row);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = book_().getSheetByName('Trades');
+    if (!sh || !(row >= 2) || row > sh.getLastRow()) throw new Error('Trade not found');
+    const r = sh.getRange(row, 1, 1, 7).getValues()[0];
+    // Make sure the row still holds the trade the app showed (rows can shift)
+    if (String(r[2]).trim().toUpperCase() !== String(p.ticker || '').toUpperCase() || Number(r[5]) !== parseAmount_(p.shares)) {
+      throw new Error('The Trades tab changed. Pull to refresh and try again.');
+    }
+    sh.deleteRow(row);
+  } finally {
+    lock.releaseLock();
+  }
+  afterTradesChange_();
+}
+
+/** Script edits don't fire onEdit, so rebuild here like a hand edit would. */
+function afterTradesChange_() {
+  CacheService.getScriptCache().remove('pmarket');
+  try { buildPortfolio(); } catch (err) { console.warn(err); }
+  scheduleHistory_();
+}
+
+/** Prices, ₸ rate, news and earnings for what you hold, plus Claude's brief. Cached for 10 minutes. */
+function market_(force) {
+  const cache = CacheService.getScriptCache();
+  if (!force) {
+    const hit = cache.get('pmarket');
+    if (hit) return JSON.parse(hit);
+  }
+  const held = holdings_().filter(function (h) { return h.shares > 1e-9; });
+  const us = held.filter(function (h) { return h.market === 'US'; }).map(function (h) { return h.ticker.replace(/^[A-Z]+:/, ''); });
+  const kz = held.filter(function (h) { return h.market === 'KZ'; });
+  const ua = { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } };
+  const yahooSyms = us.map(function (s) { return s.replace('.', '-'); }).concat(['SPY', 'QQQ', 'KZT=X']);
+  const reqs = [];
+  yahooSyms.forEach(function (s) {
+    reqs.push(Object.assign({ url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=5d&interval=1d' }, ua));
+  });
+  held.forEach(function (h) {
+    const q = h.market === 'KZ' ? h.name + ' KASE' : h.name + ' ' + h.ticker.replace(/^[A-Z]+:/, '') + ' stock';
+    reqs.push(Object.assign({ url: 'https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=' + encodeURIComponent(q + ' when:7d') }, ua));
+  });
+  us.forEach(function (s) {
+    reqs.push(Object.assign({ url: 'https://stockanalysis.com/stocks/' + encodeURIComponent(s.toLowerCase()) + '/' }, ua));
+  });
+  const res = UrlFetchApp.fetchAll(reqs);
+  let i = 0;
+
+  const quotes = [];
+  let usdkzt = 0;
+  yahooSyms.forEach(function (s) {
+    const r = res[i++];
+    try {
+      const c = JSON.parse(r.getContentText()).chart.result[0];
+      const closes = (c.indicators.quote[0].close || []).filter(function (x) { return x != null; });
+      const price = c.meta.regularMarketPrice || closes[closes.length - 1];
+      const prev = closes.length > 1 ? closes[closes.length - 2] : price;
+      if (s === 'KZT=X') usdkzt = price;
+      else quotes.push({ symbol: s.replace('-', '.'), price: price, prevClose: prev });
+    } catch (err) { console.warn('Yahoo ' + s + ': ' + err); }
+  });
+  kz.forEach(function (h) {
+    try {
+      const closes = kaseCloses_(h.ticker.replace(/^[A-Z]+:/, ''), new Date(Date.now() - 10 * 864e5));
+      const days = Object.keys(closes).sort();
+      const price = kaseNow_(h.ticker) || closes[days[days.length - 1]];
+      const prev = days.length > 1 ? closes[days[days.length - 2]] : price;
+      if (price) quotes.push({ symbol: h.ticker.replace(/^[A-Z]+:/, ''), price: price, prevClose: prev });
+    } catch (err) { console.warn('KASE ' + h.ticker + ': ' + err); }
+  });
+  if (!usdkzt) try { usdkzt = Number(book_().getSheetByName('Portfolio').getRange('F1').getValue()) || 0; } catch (err) {}
+
+  const news = [];
+  held.forEach(function (h) {
+    const r = res[i++];
+    try {
+      const items = XmlService.parse(r.getContentText()).getRootElement().getChild('channel').getChildren('item').slice(0, 2);
+      items.forEach(function (it) {
+        const src = it.getChild('source');
+        news.push({ symbol: h.ticker.replace(/^[A-Z]+:/, ''), title: it.getChildText('title').replace(/ - [^-]+$/, ''),
+          url: it.getChildText('link'), source: src ? src.getText() : '',
+          date: Utilities.formatDate(new Date(it.getChildText('pubDate')), 'UTC', 'yyyy-MM-dd'), sentiment: 'flat', why: '' });
+      });
+    } catch (err) { console.warn('News ' + h.ticker + ': ' + err); }
+  });
+
+  const earnings = [];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  us.forEach(function (s) {
+    const r = res[i++];
+    const m = r.getResponseCode() === 200 &&
+      r.getContentText().match(/earningsDate:"([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}), (\d{4})"(?:,earningsDateLabel:"([^"]*)")?/);
+    if (!m || months.indexOf(m[1]) < 0) return;
+    const d = m[3] + '-' + String(months.indexOf(m[1]) + 1).padStart(2, '0') + '-' + m[2].padStart(2, '0');
+    earnings.push({ symbol: s, date: d, confirmed: !/est/i.test(m[4] || '') });
+  });
+
+  const tz = book_().getSpreadsheetTimeZone();
+  const out = { asOf: Utilities.formatDate(new Date(), tz, 'd MMM HH:mm'), usdkzt: usdkzt,
+    quotes: quotes, news: news, earnings: earnings, brief: '', mood: null };
+  try { Object.assign(out, briefClaude_(out, held)); } catch (err) { console.warn('Brief: ' + err); }
+  cache.put('pmarket', JSON.stringify(out), 600);
+  return out;
+}
+
+/** One Messages API call (same settings as aiCategory_). Returns the parsed response or null. */
+function claude_(body) {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) return null;
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    payload: JSON.stringify(Object.assign({ model: 'claude-opus-5-5', fallbacks: 'default' }, body)),
+  });
+  if (res.getResponseCode() !== 200) {
+    console.warn('Claude API ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+    return null;
+  }
+  return JSON.parse(res.getContentText());
+}
+
+/** Short brief, news mood and an up/down tag per headline, from the fetched prices and headlines. */
+function briefClaude_(m, held) {
+  if (!m.quotes.length) return {};
+  const lines = m.quotes.map(function (q) {
+    return q.symbol + ': ' + q.price + ' (prev close ' + q.prevClose + ', ' + ((q.price / q.prevClose - 1) * 100).toFixed(2) + '%)';
+  });
+  const heads = m.news.map(function (n, k) { return k + '. [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + n.date + ')'; });
+  const data = claude_({
+    max_tokens: 4096,
+    output_config: {
+      effort: 'low',
+      format: { type: 'json_schema', schema: {
+        type: 'object', additionalProperties: false, required: ['brief', 'mood', 'tags'],
+        properties: {
+          brief: { type: 'string' }, mood: { type: 'integer' },
+          tags: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['i', 'sentiment', 'why'],
+            properties: { i: { type: 'integer' }, sentiment: { type: 'string', enum: ['up', 'down', 'flat'] }, why: { type: 'string' } } } },
+        } } },
+    },
+    system: 'You write a short daily brief for a private investor\'s stock portfolio app. Facts only, plain words, ' +
+      'no advice to buy, sell or hold. Use only the prices and headlines given.',
+    messages: [{ role: 'user', content:
+      'Holdings: ' + held.map(function (h) { return h.ticker + ' (' + h.name + ')'; }).join(', ') +
+      '\n\nLatest prices (SPY = S&P 500, QQQ = Nasdaq-100; KZ prices in tenge):\n' + lines.join('\n') +
+      '\n\nHeadlines from the last 7 days:\n' + heads.join('\n') +
+      '\n\nWrite: brief = 3 to 4 sentences on how these stocks did vs the market in the latest session and the likely reasons from the headlines. ' +
+      'mood = 0 to 100, how good the news is for these stocks overall (50 neutral). ' +
+      'tags = for each headline number i: whether it is likely good (up), bad (down) or neutral (flat) for that stock, and why in one short sentence.' }],
+  });
+  if (!data || data.stop_reason !== 'end_turn') return {};
+  const block = (data.content || []).find(function (b) { return b.type === 'text'; });
+  const j = JSON.parse(block.text);
+  (j.tags || []).forEach(function (t) {
+    const n = m.news[t.i];
+    if (n) { n.sentiment = t.sentiment; n.why = t.why; }
+  });
+  return { brief: j.brief, mood: Math.max(0, Math.min(100, j.mood)) };
+}
+
+/** Answers a question about your stocks with web search. Only tickers and the question are sent. */
+function askClaude_(q) {
+  if (!q) throw new Error('Empty question');
+  if (!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) {
+    throw new Error('Ask needs ANTHROPIC_API_KEY in Script Properties');
+  }
+  const names = holdings_().filter(function (h) { return h.shares > 1e-9; })
+    .map(function (h) { return h.ticker.replace(/^[A-Z]+:/, '') + ' (' + h.name + ')'; }).join(', ');
+  const messages = [{ role: 'user', content: 'Today is ' + Utilities.formatDate(new Date(), 'Asia/Almaty', 'yyyy-MM-dd') +
+    '. I hold: ' + names + '.\n\nQuestion: ' + q }];
+  const body = {
+    max_tokens: 8000,
+    output_config: { effort: 'low' },
+    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }],
+    system: 'You answer questions about the user\'s stocks for a portfolio app, in under 150 words of plain text ' +
+      '(no Markdown headings or tables). Search the web for recent facts. Explain what happened and why; ' +
+      'never tell the user to buy, sell or hold.',
+    messages: messages,
+  };
+  let data = null;
+  for (let turn = 0; turn < 3; turn++) {
+    data = claude_(body);
+    if (!data) throw new Error('Claude did not answer. Try again in a minute.');
+    if (data.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: data.content }); // let the server-side search continue
+  }
+  if (data.stop_reason === 'refusal') throw new Error('Claude could not answer that one.');
+  const text = [], sources = [], seen = {};
+  (data.content || []).forEach(function (b) {
+    if (b.type === 'text') text.push(b.text);
+    if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+      b.content.forEach(function (r) {
+        if (r.url && !seen[r.url] && sources.length < 6) { seen[r.url] = 1; sources.push({ url: r.url, title: r.title || r.url }); }
+      });
+    }
+  });
+  return { answer: text.join('').trim(), sources: sources };
 }
