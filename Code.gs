@@ -1027,8 +1027,10 @@ function buildPerformance() {
     const row = top + (i % half), col = i < half ? 1 : 6;
     const color = c[1] >= 0 ? PERF_COLORS.up : PERF_COLORS.down;
     sh.getRange(row, col).setValue(c[0]).setFontWeight('bold').setFontSize(9);
-    sh.getRange(row, col + 1, 1, 2).merge().setFormula('=SPARKLINE(' + Math.abs(c[1]).toFixed(3) +
-      ',{"charttype","bar";"max",' + maxAbs.toFixed(3) + ';"color1","' + color + '"})');
+    // Bar as text, not SPARKLINE: formula literals break in sheets with a comma decimal locale
+    sh.getRange(row, col + 1, 1, 2).merge()
+      .setValue('█'.repeat(Math.max(1, Math.round(Math.abs(c[1]) / maxAbs * 14))))
+      .setFontColor(color).setFontSize(8).setVerticalAlignment('middle');
     sh.getRange(row, col + 3).setValue((c[1] >= 0 ? '+' : '') + c[1].toFixed(1) + ' pts')
       .setFontColor(color).setFontWeight('bold').setFontSize(9).setHorizontalAlignment('right');
   });
