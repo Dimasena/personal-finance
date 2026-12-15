@@ -533,7 +533,9 @@ function claudeUrl(q) {
 let busy = false;
 function renderChat() {
   const C = S.chat || [];
-  $('chat').innerHTML = C.map(m => `<div class="msg ${m.role}${m.err ? ' err' : ''}">${esc(m.content)}${m.model ? `<small>${esc(m.model)}</small>` : ''}</div>`).join('') +
+  // Models write a little Markdown: show **bold** as bold, drop heading marks, keep everything else as plain text
+  const md = t => esc(t).replace(/^#{1,4}\s*/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1$2');
+  $('chat').innerHTML = C.map(m => `<div class="msg ${m.role}${m.err ? ' err' : ''}">${m.role === 'assistant' && !m.err ? md(m.content) : esc(m.content)}${m.model ? `<small>${esc(m.model)}</small>` : ''}</div>`).join('') +
     (busy ? '<div class="msg assistant"><span class="spin" style="display:inline-block;vertical-align:middle"></span> Thinking…</div>' : '') ||
     '<div class="msg assistant">Hi! I can see your stocks, how they did and the latest headlines. Ask me anything: how risky your mix is, why something moved, what to watch this week.</div>';
   $('clearChat').hidden = !C.length;
