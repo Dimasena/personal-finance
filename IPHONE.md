@@ -9,7 +9,7 @@ Set up on the iPhone (iOS 26 Shortcuts):
    Logs the payment straight into the sheet in the background; no site opens.
 
 2. **Kaspi** — "When Kaspi.kz is closed" → Choose from Menu "Paid with Kaspi?"
-   - Log expense → Open URLs `https://dimasena.github.io/expense-tracker/`
+   - Log expense → Open URLs `https://dimasena.github.io/personal-finance/`
    - Skip → nothing
 
 To change or turn one off: Shortcuts → Library → Automation.

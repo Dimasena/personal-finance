@@ -231,7 +231,7 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
       <h2><span>Your sheet</span><small id="connState"></small></h2>
       <p class="note" id="connNote"></p>
       <div class="row"><button class="btn" id="pairBtn">Connect this device</button></div>
-      <p class="note" id="pairNote">Run allowNewDevice in the expense tracker's Apps Script, then tap this within 5 minutes. Or paste the key:</p>
+      <p class="note" id="pairNote">Run allowNewDevice in the sheet's Apps Script, then tap this within 5 minutes. Or paste the key:</p>
       <label class="field" id="keyField"><span>Key from setupPortfolioApp</span><input id="keyIn" type="password" autocomplete="off" placeholder="Paste the key or the whole link"></label>
       <div class="row"><button class="btn alt" id="keyBtn">Connect with key</button><button class="btn alt" id="unlinkBtn">Disconnect</button></div>
     </div>
@@ -254,7 +254,7 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 const today = () => ymd(new Date());
 const sym = t => String(t).split(':').pop().toUpperCase();
 const KEY = 'portfolio.v1';
-// The expense tracker's Apps Script web app (same URL as in ../index.html). Its portfolio actions need your private key.
+// The sheet's Apps Script web app (same URL as in ../index.html). Its portfolio actions need your private key.
 const API = 'https://script.google.com/macros/s/AKfycbzgcjb4IdKOg30fFWrZTJKJ_3ETm_ViA7F_hlC-80jK78E-HjPdm0_2rus67wTgseo/exec';
 const COL = { US: 'var(--blue)', KZ: 'var(--yellow)' };
 

@@ -2,7 +2,7 @@
 
 Website / iPhone → Google Apps Script → Google Sheet "Personal Finances".
 
-- Site: https://dimasena.github.io/expense-tracker/ — switch **Expense / Income** at the top.
+- Site: https://dimasena.github.io/personal-finance/ — switch **Expense / Income** at the top.
 - Expenses go to columns C/D of the leftmost (current month) tab as `Name_MM/dd`, income to A/B.
 - **Category (column E)** is filled automatically:
   1. the **Rules** tab (keyword → category, longest keyword wins, edit freely);
@@ -18,7 +18,7 @@ Website / iPhone → Google Apps Script → Google Sheet "Personal Finances".
 - **Earnings in Google Calendar**: every Monday at 08:00 the next earnings date of each US stock you hold is added to your calendar as an all-day event (from stockanalysis.com; "(expected)" = not confirmed yet), moved if the date changes, and removed when you sell the stock. Run it now via Budget → Update earnings in Calendar.
 - First install: paste `Code.gs` into Apps Script and run `setupAll` once (creates triggers and tabs, keeps existing data).
 - After changing `Code.gs`: Deploy → Manage deployments → ✏️ → Version: New version → Deploy (URL stays the same).
-- **Portfolio app** (`portfolio/`, https://dimasena.github.io/expense-tracker/portfolio/): your holdings, today's change, net worth, allocation, news with ▲/▼ tags, earnings dates and an Ask box, in the same dark style as Daily Score. It reads and writes the **Trades** tab: adding or deleting a trade in the app changes the tab, and Portfolio/History rebuild as if you had edited it by hand. Prices from Yahoo and KASE, news from Google News, cached 10 minutes. Brief, news tags and Ask use Claude when `ANTHROPIC_API_KEY` is set.
+- **Portfolio app** (`portfolio/`, https://dimasena.github.io/personal-finance/portfolio/): your holdings, today's change, net worth, allocation, news with ▲/▼ tags, earnings dates and an Ask box, in the same dark style as Daily Score. It reads and writes the **Trades** tab: adding or deleting a trade in the app changes the tab, and Portfolio/History rebuild as if you had edited it by hand. Prices from Yahoo and KASE, news from Google News, cached 10 minutes. Brief, news tags and Ask use Claude when `ANTHROPIC_API_KEY` is set.
   - Setup: after deploying the new version, run `setupPortfolioApp` once in the Apps Script editor. It makes a private key and logs a link (`…/portfolio/?k=…`). Open that link in Safari on the iPhone → Share → **Add to Home Screen**. Keep the link private: it can read and change your trades. `resetPortfolioKey` makes a new one and turns the old link off. To connect a phone without typing the key: run `allowNewDevice`, then within 5 minutes tap Portfolio → Ask → **Connect this device** (one device per run).
 
 ### Portfolio coach (Ask tab)

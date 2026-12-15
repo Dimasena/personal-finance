@@ -1231,7 +1231,7 @@ function json_(obj) {
 //   ?action=ask&q=...                  → Claude answers with web search (needs ANTHROPIC_API_KEY)
 //   ?action=pair (no key)              → hands out the key once, only within 5 min of allowNewDevice()
 
-const PORTFOLIO_APP_URL = 'https://dimasena.github.io/expense-tracker/portfolio/';
+const PORTFOLIO_APP_URL = 'https://dimasena.github.io/personal-finance/portfolio/';
 
 /** Run once from the editor (Run → setupPortfolioApp). Logs the link to open on your phone. */
 function setupPortfolioApp() {
