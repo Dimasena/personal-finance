@@ -91,6 +91,7 @@ a{color:var(--blue)}
 .news a{font-weight:600;color:var(--ink);text-decoration:none}
 .news p{margin:4px 0 0;font-size:14px;color:var(--mute)}
 .news .meta{font-size:12px;color:var(--mute);margin-top:4px}
+.news li.hr{padding:14px 0 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);border:0}
 .ev{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:8px 0}
 .ev span{color:var(--mute);white-space:nowrap}
 .tr-row{display:flex;gap:10px;align-items:center;padding:10px 0;font-size:14px}
@@ -509,6 +510,21 @@ function renderStocks() {
 }
 
 /* ---------- news ---------- */
+const tod = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// Heading for each hour: "Last hour", "Today 14:00", "Yesterday 18:00", "Mon 18:00"
+function hourHead(at) {
+  const d = new Date(at);
+  if (!at || isNaN(d)) return 'Earlier';
+  if (Date.now() - d < 36e5) return 'Last hour';
+  const h = new Date(d); h.setMinutes(0, 0, 0);
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const lbl = h >= day ? 'Today' : h >= day - 864e5 ? 'Yesterday' : h.toLocaleDateString('en-GB', { weekday: 'short' });
+  return lbl + ' ' + tod(h);
+}
+function ago(at) {
+  const d = new Date(at), m = Math.round((Date.now() - d) / 6e4);
+  return tod(d) + ' · ' + (m < 60 ? Math.max(m, 1) + ' min ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago');
+}
 function renderNews() {
   const N = (S.market && S.market.news) || [];
   const syms = ['All', ...new Set(N.map(n => sym(n.symbol)))];
@@ -519,9 +535,11 @@ function renderNews() {
     return `<div class="al"><b>${esc(s)}</b><div class="tr"><i style="width:${Math.max(m, 4)}%;background:${m >= 60 ? 'var(--green)' : m >= 40 ? 'var(--yellow)' : 'var(--red)'}"></i></div><span>${m}</span></div>`;
   }).join('') || '<p class="note">No news yet.</p>';
   $('chips').innerHTML = syms.map(s => `<button aria-pressed="${s === newsFilter}" data-f="${esc(s)}">${esc(s)}</button>`).join('');
+  let last = '';
   $('news').innerHTML = N.filter(n => newsFilter === 'All' || sym(n.symbol) === newsFilter).map(n => {
-    const u = safeUrl(n.url), d = tone(n);
-    return `<li><span class="tag ${d}">${esc(sym(n.symbol))} ${d === 'up' ? '▲' : d === 'down' ? '▼' : '•'}</span> ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : `<b>${esc(n.title)}</b>`}${n.why ? `<p>${esc(n.why)}</p>` : ''}<div class="meta">${esc(n.source || '')}${n.date ? ' · ' + esc(fmtDate(n.date)) : ''}</div></li>`;
+    const u = safeUrl(n.url), d = tone(n), h = hourHead(n.at), head = h !== last ? `<li class="hr">${esc(h)}</li>` : '';
+    last = h;
+    return `${head}<li><span class="tag ${d}">${esc(sym(n.symbol))} ${d === 'up' ? '▲' : d === 'down' ? '▼' : '•'}</span> ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : `<b>${esc(n.title)}</b>`}${n.why ? `<p>${esc(n.why)}</p>` : ''}<div class="meta">${esc(n.source || '')}${n.at ? ' · ' + esc(ago(n.at)) : n.date ? ' · ' + esc(fmtDate(n.date)) : ''}</div></li>`;
   }).join('') || '<li class="note">No news yet. Tap Refresh on Today.</li>';
 }
 
@@ -587,7 +605,7 @@ function clean(m) {
   return {
     asOf: String(m.asOf || ''), usdkzt: n(m.usdkzt) > 100 ? n(m.usdkzt) : fx(), brief: String(m.brief || ''), mood: m.mood === null || m.mood === undefined ? null : n(m.mood),
     quotes: (m.quotes || []).map(q => ({ symbol: sym(q.symbol || ''), price: n(q.price), prevClose: n(q.prevClose) })).filter(q => q.symbol && q.price > 0),
-    news: (m.news || []).map(x => ({ symbol: sym(x.symbol || ''), title: String(x.title || ''), source: String(x.source || ''), url: safeUrl(x.url), date: String(x.date || ''), sentiment: String(x.sentiment || ''), why: String(x.why || '') })).filter(x => x.title).slice(0, 40),
+    news: (m.news || []).map(x => ({ symbol: sym(x.symbol || ''), title: String(x.title || ''), source: String(x.source || ''), url: safeUrl(x.url), date: String(x.date || ''), at: isNaN(Date.parse(x.at)) ? '' : new Date(x.at).toISOString(), sentiment: String(x.sentiment || ''), why: String(x.why || '') })).filter(x => x.title).sort((a, b) => (b.at || b.date) < (a.at || a.date) ? -1 : 1).slice(0, 40),
     earnings: (m.earnings || []).map(e => ({ symbol: sym(e.symbol || ''), date: String(e.date || '').slice(0, 10), confirmed: !!e.confirmed })).filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date)),
   };
 }

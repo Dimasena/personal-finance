@@ -1404,8 +1404,11 @@ function market_(force) {
     reqs.push(Object.assign({ url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=5d&interval=1d' }, ua));
   });
   held.forEach(function (h) {
-    const q = h.market === 'KZ' ? h.name + ' KASE' : h.name + ' ' + h.ticker.replace(/^[A-Z]+:/, '') + ' stock';
-    reqs.push(Object.assign({ url: 'https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=' + encodeURIComponent(q + ' when:7d') }, ua));
+    const t = h.ticker.replace(/^[A-Z]+:/, ''), core = newsName_(h.name);
+    const q = h.market === 'KZ' ? '"' + core + '"' : '("' + core + '" OR "' + t + '") stock';
+    reqs.push(Object.assign({ url: 'https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=' + encodeURIComponent(q + ' when:2d') }, ua));
+    reqs.push(Object.assign({ url: h.market === 'KZ' ? 'https://news.google.com/rss/search?hl=ru&gl=KZ&ceid=KZ:ru&q=' + encodeURIComponent('"' + core + '" when:2d')
+      : 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=' + encodeURIComponent(t.replace('.', '-')) + '&region=US&lang=en-US' }, ua));
   });
   us.forEach(function (s) {
     reqs.push(Object.assign({ url: 'https://stockanalysis.com/stocks/' + encodeURIComponent(s.toLowerCase()) + '/' }, ua));
@@ -1439,17 +1442,10 @@ function market_(force) {
 
   const news = [];
   held.forEach(function (h) {
-    const r = res[i++];
-    try {
-      const items = XmlService.parse(r.getContentText()).getRootElement().getChild('channel').getChildren('item').slice(0, 2);
-      items.forEach(function (it) {
-        const src = it.getChild('source');
-        news.push({ symbol: h.ticker.replace(/^[A-Z]+:/, ''), title: it.getChildText('title').replace(/ - [^-]+$/, ''),
-          url: it.getChildText('link'), source: src ? src.getText() : '',
-          date: Utilities.formatDate(new Date(it.getChildText('pubDate')), 'UTC', 'yyyy-MM-dd'), sentiment: 'flat', why: '' });
-      });
-    } catch (err) { console.warn('News ' + h.ticker + ': ' + err); }
+    const feeds = [res[i++], res[i++]];
+    try { news.push.apply(news, pickNews_(h, feeds)); } catch (err) { console.warn('News ' + h.ticker + ': ' + err); }
   });
+  news.sort(function (a, b) { return b.at < a.at ? -1 : b.at > a.at ? 1 : 0; });
 
   const earnings = [];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1486,13 +1482,49 @@ function claude_(body) {
   return JSON.parse(res.getContentText());
 }
 
+/** The word(s) a headline must contain to be about this company: "Meta Platforms, Inc." → "Meta". */
+function newsName_(name) {
+  const w = String(name || '').replace(/\.(com|kz|io|net)\b/gi, '').replace(/[,.]?\s+(inc|corp|corporation|co|company|ltd|plc|holdings?|group|platforms|technologies|class [a-z]|ads?|gdr|sa|nv|ag|jsc|ao|пао|ао)\.?\b.*$/i, '').trim();
+  return w || String(name || '').trim();
+}
+
+/** Up to 4 fresh headlines that are really about this stock, newest first, from Google News and Yahoo RSS. */
+function pickNews_(h, feeds) {
+  const sym = h.ticker.replace(/^[A-Z]+:/, ''), core = newsName_(h.name);
+  const esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  const about = new RegExp('(^|[^\\w$])(' + esc(core) + (sym.length > 1 ? '|\\$?' + esc(sym) : '') + ')(?![\\w])', 'i');
+  const roundup = /(feature highlights|stocks? to (watch|buy)|top \d+|\d+ (stocks|reasons)|stock market today|dow jones|s&p 500 (futures|today)|premarket|after.hours movers|biggest movers|analyst blog|bull of the day|bear of the day)/i;
+  const cutoff = Date.now() - 48 * 36e5, seen = {}, out = [];
+  feeds.forEach(function (r) {
+    if (!r || r.getResponseCode() !== 200) return;
+    const ch = XmlService.parse(r.getContentText()).getRootElement().getChild('channel');
+    (ch ? ch.getChildren('item') : []).forEach(function (it) {
+      const src = it.getChild('source');
+      let title = String(it.getChildText('title') || '').trim(), source = src ? src.getText() : '';
+      if (src) title = title.replace(/ - [^-]+$/, '');
+      else { const m = String(it.getChildText('link') || '').match(/https?:\/\/(?:www\.)?([^\/]+)/); source = m ? m[1] : 'Yahoo Finance'; }
+      const when = new Date(it.getChildText('pubDate'));
+      if (!title || isNaN(when) || when.getTime() < cutoff || when.getTime() > Date.now() + 36e5) return;
+      if (!about.test(title) || roundup.test(title) || /\bForm 4\b|stock price, news, quote|\b(call|put) \(|\b[A-Z]{2,5}, [A-Z]{2,5}, [A-Z]{2,5}\b/.test(title)) return;
+      source = source.replace(/^www\./, '');
+      const key = title.toLowerCase().replace(/[^a-zа-я0-9]+/g, ' ').trim().slice(0, 60);
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ symbol: sym, title: title, url: it.getChildText('link'), source: source, at: when.toISOString(),
+        date: Utilities.formatDate(when, 'UTC', 'yyyy-MM-dd'), sentiment: 'flat', why: '' });
+    });
+  });
+  out.sort(function (a, b) { return b.at < a.at ? -1 : 1; });
+  return out.slice(0, 4);
+}
+
 /** Short brief, news mood and an up/down tag per headline, from the fetched prices and headlines. */
 function briefClaude_(m, held) {
   if (!m.quotes.length) return {};
   const lines = m.quotes.map(function (q) {
     return q.symbol + ': ' + q.price + ' (prev close ' + q.prevClose + ', ' + ((q.price / q.prevClose - 1) * 100).toFixed(2) + '%)';
   });
-  const heads = m.news.map(function (n, k) { return k + '. [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + n.date + ')'; });
+  const heads = m.news.map(function (n, k) { return k + '. [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + (n.at || n.date).slice(0, 16).replace('T', ' ') + ' UTC)'; });
   const data = claude_({
     max_tokens: 4096,
     output_config: {
@@ -1654,7 +1686,7 @@ function coachContext_() {
     spy ? 'S&P 500 today ' + f((spy.price / spy.prevClose - 1) * 100, 2) + '%.' : '',
     'Upcoming earnings: ' + (m.earnings.map(function (e) { return e.symbol + ' ' + e.date + (e.confirmed ? '' : ' (expected)'); }).join(', ') || 'none known') + '.',
     'Recent headlines:',
-  ]).concat(m.news.slice(0, 14).map(function (n) { return '- [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + n.date + ')'; }));
+  ]).concat(m.news.slice(0, 14).map(function (n) { return '- [' + n.symbol + '] ' + n.title + ' (' + n.source + ', ' + (n.at || n.date).slice(0, 16).replace('T', ' ') + ' UTC)'; }));
   return lines.filter(String).join('\n');
 }
 
