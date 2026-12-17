@@ -410,6 +410,10 @@ const START_HOLDINGS = [
   ['KASE:KZAP',    'Kazatomprom', 'KZ', 16, 32411.93],
 ];
 
+// Money you put into the US broker, used only to fill the yellow cells on the Portfolio tab the
+// first time; after that the cells keep whatever you type.
+const US_MONEY_IN = { deposited: 3013.17, sharesIn: 2714.05 };
+
 function buildTrades_() {
   const ss = book_();
   const sh = ss.getSheetByName('Trades') || ss.insertSheet('Trades', ss.getSheets().length);
@@ -489,6 +493,12 @@ function buildPortfolio() {
   }
   let cashStart = 0;
   try { cashStart = Number(ss.getRangeByName('CashStartKZT').getValue()) || 0; } catch (err) {}
+  const keepIn = function (name, dflt) {
+    try { const r = ss.getRangeByName(name); if (r && r.getValue() !== '') return Number(r.getValue()) || 0; } catch (err) {}
+    return dflt;
+  };
+  const usDeposited = keepIn('USDepositedUSD', US_MONEY_IN.deposited);
+  const usSharesIn = keepIn('USSharesInUSD', US_MONEY_IN.sharesIn);
 
   sh.clear();
   sh.clearConditionalFormatRules();
@@ -585,12 +595,39 @@ function buildPortfolio() {
   ss.setNamedRange('DebtsKZT', sh.getRange('B' + lentRow + ':B' + owedRow));
   ss.setNamedRange('NetWorthKZT', sh.getRange('B' + nwRow));
 
+  // US: what you really put in vs what it is worth now. "Cost" above is lower or higher than this:
+  // it counts profit from sales that you spent on new shares, and old prices of shares you brought in.
+  const m = nwRow + 2;
+  sh.getRange(m, 1).setValue('US stocks: money put in ($)').setFontWeight('bold');
+  const moneyLines = [
+    ['Cash deposited ($)',         usDeposited, 'All the money you sent to the US broker — type the new total when you add more'],
+    ['Shares brought in ($)',      usSharesIn,  'What the transferred and gifted shares were worth when the account was created'],
+    ['Money put in ($)',           '=B' + (m + 1) + '+B' + (m + 2), null],
+    ['Worth now ($)',              '=G' + U.tot, 'US stocks at today\'s prices (cash left at the broker not included)'],
+    ['Gain on money put in ($)',   '=B' + (m + 4) + '-B' + (m + 3), null],
+    ['Gain %',                     '=IFERROR(B' + (m + 5) + '/B' + (m + 3) + ')', null],
+  ];
+  moneyLines.forEach(function (l, i) {
+    const cell = sh.getRange(m + 1 + i, 2);
+    sh.getRange(m + 1 + i, 1).setValue(l[0]);
+    if (typeof l[1] === 'string') cell.setFormula(l[1]); else cell.setValue(l[1]).setBackground('#fff2cc');
+    if (l[2]) cell.setNote(l[2]);
+  });
+  sh.getRange('B' + (m + 1) + ':B' + (m + 5)).setNumberFormat('$#,##0.00');
+  sh.getRange('B' + (m + 6)).setNumberFormat('0.0%');
+  sh.getRange(m + 3, 1, 1, 2).setFontWeight('bold');
+  ss.setNamedRange('USDepositedUSD', sh.getRange('B' + (m + 1)));
+  ss.setNamedRange('USSharesInUSD', sh.getRange('B' + (m + 2)));
+  ss.setNamedRange('USValueUSD', sh.getRange('G' + U.tot));
+  ss.setNamedRange('KZValueKZT', sh.getRange('G' + K.tot));
+
   // Net worth at the top
   sh.getRange('A2').setValue('Net worth').setFontWeight('bold');
   sh.getRange('B2').setFormula('=NetWorthKZT').setNumberFormat('#,##0 "₸"').setFontWeight('bold').setFontSize(14);
 
   // Green profit, red loss
-  const pl = [sh.getRange('H' + U.first + ':I' + K.tot), sh.getRange('B' + (g + 3) + ':B' + (g + 5))];
+  const pl = [sh.getRange('H' + U.first + ':I' + K.tot), sh.getRange('B' + (g + 3) + ':B' + (g + 5)),
+    sh.getRange('B' + (nwRow + 7) + ':B' + (nwRow + 8))];
   sh.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule().whenNumberLessThan(0).setFontColor('#c5221f').setRanges(pl).build(),
     SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setFontColor('#188038').setRanges(pl).build(),
@@ -620,7 +657,7 @@ function buildDebts_() {
 /* ------------------------------------------------------------------ */
 
 const HISTORY_HEAD = ['Date', 'Invested (₸)', 'Portfolio (₸)', 'Profit incl. sold (₸)', 'Cash (₸)',
-  'Debts (₸)', 'Moving between brokers (₸)', 'Net worth (₸)'];
+  'Debts (₸)', 'Moving between brokers (₸)', 'Net worth (₸)', 'US stocks ($)', 'KASE stocks (₸)'];
 
 function buildHistory_() {
   const ss = book_();
@@ -631,8 +668,10 @@ function buildHistory_() {
     .setFontWeight('bold').setBackground('#cfe2f3').setWrap(true);
   sh.getRange('A2:A5000').setNumberFormat('dd.mm.yyyy');
   sh.getRange('B2:H5000').setNumberFormat('#,##0');
+  sh.getRange('I2:I5000').setNumberFormat('$#,##0');
+  sh.getRange('J2:J5000').setNumberFormat('#,##0');
   sh.setFrozenRows(1);
-  [100, 120, 120, 130, 100, 100, 130, 120].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  [100, 120, 120, 130, 100, 100, 130, 120, 110, 120].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
   sh.getRange('F1').setNote('Others owe you minus what you owe (Debts tab), as logged that day.');
   sh.getRange('G1').setNote('Money on its way from one broker to another: a sale whose money paid for ' +
     'a buy at another broker within 7 days. Plus = sold, not bought yet. Minus = bought before the sale arrived.');
@@ -644,8 +683,21 @@ function buildHistory_() {
     .setOption('title', 'Invested vs worth (₸)')
     .setOption('legend', { position: 'bottom' })
     .setOption('width', 680).setOption('height', 360)
-    .setPosition(2, 9, 0, 0)
+    .setPosition(2, 12, 0, 0)
     .build());
+  // US and KASE stocks on their own, each in its own currency
+  [['I', 'US stocks ($)', '#4a6fd8', 21], ['J', 'KASE stocks (₸)', '#2e9e5b', 40]].forEach(function (c) {
+    sh.insertChart(sh.newChart().asLineChart()
+      .addRange(sh.getRange('A1:A5000'))
+      .addRange(sh.getRange(c[0] + '1:' + c[0] + '5000'))
+      .setNumHeaders(1)
+      .setOption('title', c[1] + ' — worth each day')
+      .setOption('legend', { position: 'none' })
+      .setOption('colors', [c[2]])
+      .setOption('width', 680).setOption('height', 360)
+      .setPosition(c[3], 12, 0, 0)
+      .build());
+  });
 }
 
 /** Past prices { 'yyyy-MM-dd': price }: KZ from KASE in ₸, US from Yahoo in $ (NYSE:BRK.B → BRK-B). */
@@ -785,7 +837,7 @@ function rebuildHistory() {
         }
       } else { h.q += x.q; h.cost += x.q * x.p; }
     }
-    let invested = 0, value = 0;
+    let invested = 0, value = 0, usd = '', kzt = '';
     Object.keys(hold).forEach(function (t) {
       const h = hold[t];
       if (px[t][k]) lastPx[t] = px[t][k];
@@ -793,10 +845,14 @@ function rebuildHistory() {
       const p = lastPx[t] || h.cost / h.q; // KZ in ₸, US in $
       invested += h.kz ? h.cost : h.cost * lastFx;
       value += h.kz ? p * h.q : p * h.q * lastFx;
+      if (h.kz) kzt = (kzt || 0) + p * h.q; else usd = (usd || 0) + p * h.q;
     });
     const profit = value - invested + realUSD * lastFx + realKZT;
     const c = cash[k] || 0, b = debts[k] || 0, m = Math.round(moving[k] || 0);
-    rows.push([new Date(k + 'T12:00:00'), invested, value, profit, c, b, m, value + c + b + m]);
+    const everUS = Object.keys(hold).some(function (t) { return !hold[t].kz; });
+    const everKZ = Object.keys(hold).some(function (t) { return hold[t].kz; });
+    rows.push([new Date(k + 'T12:00:00'), invested, value, profit, c, b, m, value + c + b + m,
+      everUS ? usd || 0 : '', everKZ ? kzt || 0 : '']);
   }
 
   // Today: use the live Portfolio tab so it matches exactly
@@ -807,6 +863,8 @@ function rebuildHistory() {
     const t = rows[rows.length - 1];
     t[3] += live - t[2]; t[2] = live; t[4] = val('CashKZT'); t[5] = debts_(ss);
     t[7] = live + t[4] + t[5] + t[6];
+    if (t[8] !== '') t[8] = val('USValueUSD') || t[8];
+    if (t[9] !== '') t[9] = val('KZValueKZT') || t[9];
   }
 
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HISTORY_HEAD.length).clearContent();
@@ -849,7 +907,8 @@ function logDaily() {
   const same = lastDate instanceof Date && lastDate.toDateString() === date.toDateString();
   const prev = last > 1 ? sh.getRange(last, 1, 1, HISTORY_HEAD.length).getValues()[0] : [];
   sh.getRange(same ? last : last + 1, 1, 1, HISTORY_HEAD.length)
-    .setValues([[date, prev[1] || '', pv, prev[3] || '', val('CashKZT'), debts_(ss), 0, val('NetWorthKZT')]]);
+    .setValues([[date, prev[1] || '', pv, prev[3] || '', val('CashKZT'), debts_(ss), 0, val('NetWorthKZT'),
+      val('USValueUSD') || '', val('KZValueKZT') || '']]);
 }
 
 /** After a Trades edit: rebuild History once, a minute later (so typing a whole row triggers one rebuild). */
