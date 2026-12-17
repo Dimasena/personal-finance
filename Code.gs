@@ -870,11 +870,15 @@ function rebuildHistory() {
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HISTORY_HEAD.length).clearContent();
   sh.getRange(2, 1, rows.length, HISTORY_HEAD.length).setValues(rows);
 
-  // KASE chart: start at the first KASE trade instead of showing empty years before it
-  const firstKz = rows.find(function (r) { return r[9] !== ''; });
+  // KASE chart: drawn from the first KASE trade instead of showing empty years before it
+  const kzRow = rows.findIndex(function (r) { return r[9] !== ''; }) + 2; // sheet row; 1 = none yet
   sh.getCharts().forEach(function (c) {
-    if (!firstKz || String(c.getOptions().get('title') || '').indexOf('KASE') !== 0) return;
-    sh.updateChart(c.modify().setOption('hAxis', { viewWindow: { min: firstKz[0] } }).build());
+    if (kzRow < 2 || String(c.getOptions().get('title') || '').indexOf('KASE') !== 0) return;
+    sh.updateChart(c.modify().clearRanges()
+      .addRange(sh.getRange('A' + kzRow + ':A5000'))
+      .addRange(sh.getRange('J' + kzRow + ':J5000'))
+      .setNumHeaders(0)
+      .build());
   });
 }
 
