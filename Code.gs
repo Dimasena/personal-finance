@@ -869,6 +869,13 @@ function rebuildHistory() {
 
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HISTORY_HEAD.length).clearContent();
   sh.getRange(2, 1, rows.length, HISTORY_HEAD.length).setValues(rows);
+
+  // KASE chart: start at the first KASE trade instead of showing empty years before it
+  const firstKz = rows.find(function (r) { return r[9] !== ''; });
+  sh.getCharts().forEach(function (c) {
+    if (!firstKz || String(c.getOptions().get('title') || '').indexOf('KASE') !== 0) return;
+    sh.updateChart(c.modify().setOption('hAxis', { viewWindow: { min: firstKz[0] } }).build());
+  });
 }
 
 /** Trades tab rows, oldest first: { d: 'yyyy-MM-dd', sell, t: ticker, kz, q: shares, p: price }. */
