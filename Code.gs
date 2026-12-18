@@ -9,7 +9,7 @@
  *   3. otherwise "Other".
  * Change a category in the sheet and the script remembers it for that merchant.
  *
- * Tabs: month tabs (leftmost = current) · Portfolio · Performance · Trades · Debts · History · Rules
+ * Tabs: month tabs (leftmost = current) · Portfolio · Performance · Trades · Subscriptions · Debts · History · Rules
  * Also serves the Portfolio app (portfolio/index.html): run setupPortfolioApp() once.
  * Run setupAll() once after pasting the script.
  */
@@ -38,7 +38,7 @@ const CATEGORIES = [
 ];
 
 // Tabs that are not month tabs (kept to the right)
-const SPECIAL_TABS = ['Portfolio', 'Performance', 'Trades', 'Debts', 'History', 'Rules'];
+const SPECIAL_TABS = ['Portfolio', 'Performance', 'Trades', 'Subscriptions', 'Debts', 'History', 'Rules'];
 
 /* ------------------------------------------------------------------ */
 /* Setup, menu, triggers                                              */
@@ -55,6 +55,7 @@ function onOpen(e) {
       .addItem('Rebuild history', 'rebuildHistory')
       .addItem('Rebuild performance', 'buildPerformance')
       .addItem('Update earnings in Calendar', 'syncEarnings')
+      .addItem('Log due subscriptions', 'chargeSubscriptions')
       .addToUi();
   } catch (err) {}
 }
@@ -67,6 +68,7 @@ function setupAll() {
     autoNewMonth:   function (b) { return b.timeBased().onMonthDay(1).atHour(6); },
     logDaily:       function (b) { return b.timeBased().everyDays(1).atHour(22); },
     syncEarnings:   function (b) { return b.timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8); },
+    chargeSubscriptions: function (b) { return b.timeBased().everyDays(1).atHour(9); },
   };
   const have = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   Object.keys(want).forEach(function (fn) {
@@ -76,6 +78,7 @@ function setupAll() {
   const ss = book_();
   if (!ss.getSheetByName('Rules')) buildRules_();
   if (!ss.getSheetByName('Trades')) buildTrades_();
+  if (!ss.getSheetByName('Subscriptions')) buildSubscriptions_();
   buildPortfolio();
   orderTabs_();
 
@@ -95,6 +98,7 @@ function onEditInstalled(e) {
   const sh = e.range.getSheet();
   const name = sh.getName();
   if (name === 'Trades') { if (e.range.getRow() > 1) { buildPortfolio(); scheduleHistory_(); } return; }
+  if (name === 'Subscriptions') { if (e.range.getRow() > 1) refreshSubscriptions_(); return; }
   if (SPECIAL_TABS.indexOf(name) !== -1) return;
 
   const r0 = Math.max(e.range.getRow(), FIRST_ROW);
@@ -1191,6 +1195,117 @@ function nextEarnings_(symbol) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   if (date < today) return null; // only the last report is known; next one not announced yet
   return { date: date, estimated: /est/i.test(m[4] || '') };
+}
+
+/* ------------------------------------------------------------------ */
+/* Subscriptions                                                      */
+/* ------------------------------------------------------------------ */
+
+// Columns of the Subscriptions tab
+const SUB_HEAD = ['Name', 'Amount (₸)', 'Every', 'Day', 'Month (yearly)', 'Next charge', 'Per month (₸)', 'Last logged'];
+// Used only to fill the tab the first time
+const START_SUBSCRIPTIONS = [
+  ['Apple Music', 825, 'Month', 21, ''],
+  ['Kaspi',       '',  'Year',  8,  'January'],
+];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+
+/** "Subscriptions" tab: one row per subscription. Each is logged as an expense in the month tab on its day. */
+function buildSubscriptions_() {
+  const ss = book_();
+  const sh = ss.getSheetByName('Subscriptions') || ss.insertSheet('Subscriptions', ss.getSheets().length);
+  sh.getRange(1, 1, 1, SUB_HEAD.length).setValues([SUB_HEAD]).setFontWeight('bold').setBackground('#cfe2f3');
+  if (sh.getLastRow() < 2) {
+    sh.getRange(2, 1, START_SUBSCRIPTIONS.length, 5).setValues(START_SUBSCRIPTIONS);
+  }
+  sh.getRange('B2:B100').setNumberFormat('#,##0 "₸"');
+  sh.getRange('C2:C100').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['Month', 'Year'], true).setAllowInvalid(false).build());
+  sh.getRange('D2:D100').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireNumberBetween(1, 31).setAllowInvalid(false).build());
+  sh.getRange('E2:E100').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(MONTHS, true).setAllowInvalid(false).build());
+  sh.getRange('F2:F100').setNumberFormat('dd.mm.yyyy');
+  sh.getRange('G2:G100').setNumberFormat('#,##0 "₸"');
+  sh.getRange('H2:H100').setNumberFormat('dd.mm.yyyy').setFontColor('#999999');
+  sh.getRange('A1').setNote('One row per subscription. On its day it is added to the current month tab as an ' +
+    'expense (category Subscriptions). Delete the row when you cancel it.');
+  sh.getRange('D1').setNote('Day of the month it is charged. 31 in a shorter month = its last day.');
+  sh.getRange('E1').setNote('Only for yearly ones: the month it is charged.');
+  sh.getRange('H1').setNote('Filled in by the script — the last day this one was added to a month tab.');
+  sh.setFrozenRows(1);
+  [140, 100, 70, 50, 110, 100, 110, 100].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  orderTabs_();
+  refreshSubscriptions_();
+}
+
+/** Charge day of a subscription in a given year/month (31 → last day of a shorter month). */
+function subDay_(y, m, day) {
+  return new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+}
+
+/** Most recent charge date on or before `today`, and the next one after it. */
+function subDates_(every, day, month, today) {
+  const y = today.getFullYear(), m = today.getMonth();
+  if (every === 'Year') {
+    const mi = MONTHS.indexOf(month);
+    if (mi < 0) return null;
+    const thisYear = subDay_(y, mi, day);
+    return thisYear <= today ? { last: thisYear, next: subDay_(y + 1, mi, day) }
+                             : { last: subDay_(y - 1, mi, day), next: thisYear };
+  }
+  const thisMonth = subDay_(y, m, day);
+  return thisMonth <= today ? { last: thisMonth, next: subDay_(y, m + 1, day) }
+                            : { last: subDay_(y, m - 1, day), next: thisMonth };
+}
+
+/**
+ * Reads the Subscriptions tab, adds every charge that is due today (or was missed since the last run)
+ * to the current month tab, and updates Next charge, Per month and the totals.
+ * Set log=false to only refresh the dates (after you edit the tab).
+ */
+function refreshSubscriptions_(log) {
+  const ss = book_();
+  const sh = ss.getSheetByName('Subscriptions');
+  if (!sh || sh.getLastRow() < 2) return;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today.getTime() - 864e5);
+  const n = sh.getLastRow() - 1;
+  const rows = sh.getRange(2, 1, n, SUB_HEAD.length).getValues();
+  const month = log ? currentMonth_() : null;
+  let perMonth = 0;
+  rows.forEach(function (r) {
+    const name = String(r[0]).trim(), amount = Number(r[1]) || 0, every = String(r[2]) === 'Year' ? 'Year' : 'Month';
+    const day = Math.round(Number(r[3]));
+    const d = name && day >= 1 && day <= 31 ? subDates_(every, day, String(r[4]), today) : null;
+    if (!d) { r[5] = ''; r[6] = ''; return; }
+    // A new row starts counting from today: earlier charges are not added
+    let last = r[7] instanceof Date ? r[7] : yesterday;
+    if (month && amount > 0 && last < d.last) {
+      addEntry_(month, 'Expense', name, amount, 'Subscriptions');
+      last = d.last;
+    }
+    r[5] = d.next;
+    r[6] = amount ? (every === 'Year' ? amount / 12 : amount) : '';
+    r[7] = last;
+    perMonth += Number(r[6]) || 0;
+  });
+  sh.getRange(2, 6, n, 3).setValues(rows.map(function (r) { return [r[5], r[6], r[7]]; }));
+
+  // Totals to the right, so they never get in the way of new rows
+  sh.getRange('J1:K3').setValues([['Total', ''], ['Per month', perMonth], ['Per year', perMonth * 12]]);
+  sh.getRange('J1').setFontWeight('bold');
+  sh.getRange('K2:K3').setNumberFormat('#,##0 "₸"').setFontWeight('bold');
+}
+
+/** Daily trigger (09:00): logs today's subscription charges into the month tab. */
+function chargeSubscriptions() {
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'chargeSubscriptions'; })) {
+    ScriptApp.newTrigger('chargeSubscriptions').timeBased().everyDays(1).atHour(9).create();
+  }
+  if (!book_().getSheetByName('Subscriptions')) buildSubscriptions_();
+  refreshSubscriptions_(true);
 }
 
 /* ------------------------------------------------------------------ */
